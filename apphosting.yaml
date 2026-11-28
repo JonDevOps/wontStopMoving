@@ -5,6 +5,8 @@ runConfig:
   # Increase this value if you'd like to automatically spin up
   # more instances in response to increased traffic.
   maxInstances: 2
+  # The full mover registry and map share this process with Next.js.
+  memoryMiB: 768
 
 env:
   # Sandbox checkout, independent payouts, review refund and tip checks passed.
@@ -12,6 +14,10 @@ env:
     value: "true"
     availability: [BUILD, RUNTIME]
   # Deferred until the owner activates and registers the Twilio sender.
+  # Affirm is on in the Stripe Dashboard (docs/financing.md); shows "Pay over time".
+  - variable: NEXT_PUBLIC_FINANCING_ENABLED
+    value: "1"
+    availability: [BUILD, RUNTIME]
   - variable: NEXT_PUBLIC_MARKETPLACE_SMS_ENABLED
     value: "false"
     availability: [BUILD, RUNTIME]
