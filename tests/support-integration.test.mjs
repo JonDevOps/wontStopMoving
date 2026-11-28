@@ -35,6 +35,7 @@ import { buildLegends, STATE_ZONE, brandOf, revenueRange } from '../src/lib/lege
 import { summarizeSafety, recentTrouble, NATIONAL_OOS } from '../src/lib/safety.ts';
 import { igUsername, ytRef, summarizePosts, combineStats, socialScore, activityOf, metricsFromStats } from '../src/lib/social-stats.ts';
 import { explainRank, sizeParts, saneFleet, sizeScore } from '../src/lib/registry.ts';
+import { matchesLookup } from '../src/lib/account-lookup.ts';
 import { METROS } from '../src/lib/metros.ts';
 import { usableCredit, giftCardAmount, normalizeGiftCode, formatGiftCode, isGiftCodeCore } from '../src/lib/rewards.ts';
 import { diffPrices, describeChange } from '../src/lib/price-watch.ts';
@@ -87,6 +88,20 @@ test('marketplace pricing floor, city routes and direct-booking pages stay consi
   assert.match(home,/Find your moving crew/);
   assert.match(home,/Book Our Team Directly/);
   assert.doesNotMatch(home,/Track My Move/);
+});
+
+test('sitemap lists each canonical URL once and omits unknown modification dates', async () => {
+  const response = await fetch(`${base}/sitemap.xml`);
+  assert.equal(response.status, 200);
+  const entries = [...(await response.text()).matchAll(/<url>\s*<loc>([^<]+)<\/loc>([\s\S]*?)<\/url>/g)];
+  assert.ok(entries.length > 1000);
+  const pages = new Map(entries.map(([, url, metadata]) => [new URL(url).pathname, metadata]));
+  assert.equal(pages.size, entries.length);
+  for (const path of ['/home.md', '/locations/california/los-angeles', '/movers/ca/los-angeles']) {
+    assert.ok(pages.has(path), path);
+    assert.doesNotMatch(pages.get(path), /<lastmod>/, path);
+  }
+  assert.ok([...pages].some(([path, metadata]) => path.startsWith('/blog/') && metadata.includes('<lastmod>')));
 });
 
 test('Canadian proximity and explicit city coverage exclude distant and unapproved providers', async () => {
@@ -1261,6 +1276,7 @@ test('staff edit move details: admins any move, crew only their own; locked once
   await jobRef.set({ customerId: auth.currentUser.uid, status: 'confirmed', moveDate: '2026-12-19', pickupAddress: '1 Old St', dropoffAddress: '2 New Ave', moveSize: '2br', employeeIds: [], createdAt: Timestamp.now() });
   const crew = await extraUser('crew-member@example.com', 'crew');
   await db.doc(`users/${crew.user.uid}`).set({ role: 'employee', name: 'Casey Crew' });
+  await db.doc(`employees/${crew.user.uid}`).set({ status: 'active' });
   const save = async (token, body) => fetch(`${base}/api/jobs/editable-move/details`, authorized(await token, body));
 
   assert.equal((await save(customerToken, { details: { moveDate: '2026-12-21' } })).status, 403);
@@ -1310,8 +1326,10 @@ test('assignment history: admins assign movers, crew and agents; every change is
   await db.doc(`providers/${mover.user.uid}`).set({ businessName: 'Mo Moving Co', status: 'approved', city: 'San Jose', state: 'CA' });
   const crew = await extraUser('crew2@example.com', 'crew2');
   await db.doc(`users/${crew.user.uid}`).set({ role: 'employee', name: 'Cam Crew', state: 'CA' });
+  await db.doc(`employees/${crew.user.uid}`).set({ status: 'active' });
   const outsider = await extraUser('outsider-crew@example.com', 'outsider');
   await db.doc(`users/${outsider.user.uid}`).set({ role: 'employee', name: 'Not On It' });
+  await db.doc(`employees/${outsider.user.uid}`).set({ status: 'active' });
   const url = `${base}/api/jobs/team-move/assignments`;
   const call = async (token, body) => fetch(url, authorized(await token, body));
   const get = async token => fetch(url, { headers: { Authorization: `Bearer ${await token}` } });
@@ -1698,7 +1716,34 @@ test('feedback: anyone signed in can send; admins and employees review and reply
   assert.equal((await fetch(`${base}/api/app-feedback`, { headers: { Authorization: `Bearer ${customerToken}` } })).status, 403);
   const crew = await extraUser('feedback-crew@example.com', 'feedback-crew');
   await db.doc(`users/${crew.user.uid}`).set({ role: 'employee', name: 'Fay Feedback', email: 'feedback-crew@example.com' });
-  const list = await (await fetch(`${base}/api/app-feedback`, { headers: { Authorization: `Bearer ${await crew.token()}` } })).json();
+  const crewToken = await crew.token();
+  const employee = db.doc(`employees/${crew.user.uid}`);
+  const get = (route, token = crewToken) => fetch(`${base}${route}`, { headers: { Authorization: `Bearer ${token}` } });
+  const leadAction = () => fetch(`${base}/api/admin/leads`, authorized(crewToken, { action: 'claim', id: 'approval-test-lead' }));
+  const updateFeedback = () => send(crewToken, { action: 'update', id, status: 'done' });
+  const routes = ['/api/admin/leads', '/api/app-feedback'];
+  await db.doc('quotes/approval-test-lead').set({ name: 'Approval test lead', status: 'new', createdAt: Timestamp.now() });
+
+  for (const status of [undefined, 'applicant', 'training', 'rejected']) {
+    if (status) await employee.set({ status });
+    for (const route of routes) assert.equal((await get(route)).status, 403, `${status}: ${route}`);
+    assert.equal((await leadAction()).status, 403, status);
+    assert.equal((await updateFeedback()).status, 403, status);
+  }
+  await employee.set({ status: 'training' });
+  assert.equal((await get('/api/training')).status, 200);
+  assert.equal((await send(crewToken, { type: 'idea', message: 'Applicant feedback still works.' })).status, 201);
+  assert.equal((await db.doc(`appFeedback/${id}`).get()).data().status, 'new');
+  for (const route of routes) assert.equal((await get(route, adminToken)).status, 200, route);
+
+  await employee.set({ status: 'active' });
+  const leads = await get('/api/admin/leads');
+  assert.equal(leads.status, 200);
+  assert.ok((await leads.json()).leads.some(lead => lead.id === 'approval-test-lead'));
+  assert.equal((await leadAction()).status, 200);
+  const approvedFeedback = await get('/api/app-feedback');
+  assert.equal(approvedFeedback.status, 200);
+  const list = await approvedFeedback.json();
   assert.ok(list.items.some(i => i.id === id));
   const before = (await db.collection('emailOutbox').get()).size;
   assert.equal((await send(await crew.token(), { action: 'update', id, status: 'planned', reply: 'Thanks! We are improving it this month.' })).status, 200);
@@ -1706,6 +1751,10 @@ test('feedback: anyone signed in can send; admins and employees review and reply
   assert.equal(after.status, 'planned'); assert.equal(after.repliedBy, 'Fay Feedback');
   assert.ok((await db.collection('emailOutbox').get()).size > before);
   assert.equal((await send(customerToken, { action: 'update', id, status: 'done' })).status, 403);
+  await employee.update({ status: 'rejected' });
+  for (const route of routes) assert.equal((await get(route)).status, 403, route);
+  assert.equal((await leadAction()).status, 403);
+  assert.equal((await updateFeedback()).status, 403);
   await deleteApp(crew.app);
 
   const research = (token, body) => fetch(`${base}/api/admin/agents/research`, authorized(token, body));
@@ -2306,4 +2355,30 @@ test('a matching cancellation callback can arrive before the refund API saves it
   assert.equal((await webhook(event)).status,200);
   assert.equal((await db.doc(`jobs/${id}`).get()).data().paymentHoldReason,'cancellation_refund');
   assert.notEqual((await db.doc(`jobs/${other}`).get()).data().paymentHold,true);
+});
+
+test('registry name search ignores punctuation and spacing, and finds carriers the mover check left out (#108)', () => {
+  const row = (dot, name, dba, likelyMover = true) => ({ dot, name, dba, mc: '', officer: '', likelyMover, state: 'WA', county: '033', city: 'Seattle', zip: '98101', lat: 47.6, lng: -122.3, units: 3, drivers: 3, added: '2015-01-01', org: '' });
+  const rows = [row('3227005', 'GS Moving Services LLC', 'Eco-Movers'), row('1934023', "Can't Stop Moving LLC", ''), row('9', 'Small Hauler', '', false), row('10', 'Other Co', '')];
+  for (const q of ['ecomovers', 'Eco Movers', 'ECO-MOVERS']) assert.deepEqual(filterMovers(rows, { q }).map(m => m.dot), ['3227005'], q);
+  assert.deepEqual(filterMovers(rows, { q: 'cant stop' }).map(m => m.dot), ['1934023']);
+  // Not a likely mover, but a name search still finds it; the plain list still hides it.
+  assert.deepEqual(filterMovers(rows, { q: 'small hauler' }).map(m => m.dot), ['9']);
+  assert.equal(filterMovers(rows, {}).some(m => m.dot === '9'), false);
+  // DOT numbers still match.
+  assert.deepEqual(filterMovers(rows, { q: '1934023' }).map(m => m.dot), ['1934023']);
+});
+
+test('staff lookup matches phone in any format or last 4, account number, name, company, address and email (#187)', () => {
+  const c = { uid: 'u1', role: 'customer', accountNumber: 'WSM-48213', name: 'Maria Lopez', company: '', email: 'maria@example.com', phones: ['+1 (415) 555-0100'], addresses: ['123 Market St, San Francisco, CA'] };
+  const p = { uid: 'u2', role: 'provider', accountNumber: 'WSM-70001', name: 'Dee Crew', company: 'Bay Movers LLC', email: 'dee@bay.example', phones: ['206-555-7788'], addresses: ['9 Pine Ave, Seattle, WA'] };
+  for (const q of ['(415) 555-0100', '4155550100', '415.555.0100', '0100']) assert.equal(matchesLookup(c, q), 'phone', q);
+  for (const q of ['WSM-48213', 'wsm48213', '48213']) assert.equal(matchesLookup(c, q), 'account', q);
+  assert.equal(matchesLookup(p, '48213'), null);
+  assert.equal(matchesLookup(c, 'lopez maria'), 'name');
+  assert.equal(matchesLookup(c, 'market st'), 'address');
+  assert.equal(matchesLookup(p, 'bay movers'), 'company');
+  assert.equal(matchesLookup(c, 'maria@example.com'), 'email');
+  assert.equal(matchesLookup(c, 'x'), null);
+  assert.equal(matchesLookup(c, 'pine'), null);
 });
