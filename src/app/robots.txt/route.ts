@@ -1,11 +1,12 @@
 import { SITE_URL } from '@/lib/seo';
+import { CONTENT_SIGNAL } from '@/lib/agent-discovery';
 
 export const dynamic = 'force-static';
 
 export function GET() {
   const rules = [
     'User-agent: *',
-    'Content-Signal: search=yes, ai-input=no, ai-train=no',
+    `Content-Signal: ${CONTENT_SIGNAL}`,
     'Allow: /',
     'Disallow: /dashboard',
     '',

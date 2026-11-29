@@ -1,0 +1,23 @@
+{
+  "specVersion": "1.0",
+  "host": {
+    "displayName": "Wont Stop Moving",
+    "identifier": "https://wontstopmoving.com/",
+    "documentationUrl": "https://wontstopmoving.com/AGENTS.md"
+  },
+  "entries": [
+    {
+      "identifier": "urn:air:wontstopmoving.com:skills:find-moving-resources",
+      "displayName": "Find moving resources",
+      "type": "application/agent-skills+md",
+      "url": "https://wontstopmoving.com/.well-known/agent-skills/find-moving-resources/SKILL.md",
+      "description": "Find public moving guides, marketplace listings and direct-booking city pages.",
+      "capabilities": ["find-public-moving-resources"],
+      "representativeQueries": [
+        "Where can I browse local movers?",
+        "How do I find the direct-booking city page?",
+        "Where can I read how the payment release code works?"
+      ]
+    }
+  ]
+}
