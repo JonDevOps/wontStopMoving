@@ -19,7 +19,6 @@ const nextConfig: NextConfig = {
     return [
       { source: '/:path*', headers: securityHeaders },
       { source: '/', headers: [
-        { key: 'Vary', value: 'Accept' },
         { key: 'Link', value: HOME_DISCOVERY_LINKS },
         { key: 'Content-Signal', value: CONTENT_SIGNAL },
       ] },
