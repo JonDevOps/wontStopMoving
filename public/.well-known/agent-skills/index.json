@@ -1,0 +1,12 @@
+{
+  "$schema": "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
+  "skills": [
+    {
+      "name": "find-moving-resources",
+      "type": "skill-md",
+      "description": "Find public Wont Stop Moving guides, marketplace listings, and direct-booking city pages.",
+      "url": "find-moving-resources/SKILL.md",
+      "digest": "sha256:608355d6b5f735b4c5a0767c15e25cd928462ba6de40b7a441921e6aca873fb8"
+    }
+  ]
+}

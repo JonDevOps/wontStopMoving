@@ -16,6 +16,7 @@ import { PlaceHolderImages } from '@/lib/placeholder-images';
 import { PublicLayout } from '@/components/layout/public-layout';
 import { pageMetadata } from '@/lib/seo';
 import { MoverSearch } from '@/components/marketplace/mover-search';
+import { MovingGuidesWebMcp } from '@/components/marketplace/moving-guides-webmcp';
 
 export const metadata = {
   ...pageMetadata({
@@ -36,6 +37,7 @@ export default function Home() {
   
   return (
     <PublicLayout>
+      <MovingGuidesWebMcp />
       <div className="flex flex-col min-h-screen">
         {/* Hero Section */}
         <section className="relative min-h-[100svh] flex items-center overflow-hidden bg-primary pt-28 pb-16">

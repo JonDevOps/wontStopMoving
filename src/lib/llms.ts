@@ -7,6 +7,7 @@ import { FAQ_CATEGORIES } from '@/lib/faq-data';
 import { ALL_LOCATIONS, CITIES_BY_STATE, slugify } from '@/lib/location-data';
 import { DEFAULT_DESCRIPTION, SERVICES, SITE_EMAIL, SITE_URL } from '@/lib/seo';
 import { BUSINESS_CONTACT } from '@/lib/business-contact';
+import { MOVING_GUIDES } from '@/lib/agent-discovery';
 
 const usd = (n: number) => `$${n.toLocaleString('en-US')}`;
 
@@ -59,9 +60,9 @@ export function howBookingWorksMd(): string {
   return `# How booking works at Wont Stop Moving
 
 1. **Get a quote.** Enter your ZIP codes, move size, date and any add-ons at ${SITE_URL}/quote. You get an instant estimate from our price list (${SITE_URL}/pricing.md).
-2. **Create a free account.** Sign up with Google or email to save and pay for your quote. You can also book an individual mover from the marketplace (${SITE_URL}/marketplace).
-3. **Pay securely.** Payment is by card through Stripe. Wont Stop Moving holds the payment; it is not released to the mover yet.
-4. **Get your release code.** Once paid, your dashboard shows a private 6-digit release code. Keep it private until the job is done.
+2. **Choose how to book.** Browse independent movers at ${SITE_URL}/movers or direct booking options at ${SITE_URL}/locations. Marketplace checkout supports guest booking for eligible customers.
+3. **Pay securely.** Choose among the options shown at checkout. For a marketplace move, your booking is confirmed after your payment succeeds.
+4. **Get your release code.** Your booking email and dashboard provide the private 6-digit release code. Keep it private until the mover finishes the job.
 5. **Move day.** Follow your move's status (confirmed, in progress, completed) in your dashboard and message your mover.
 6. **Release payment.** When the job is done to your satisfaction, give your mover the 6-digit code. The provider enters it to complete the job and release the marketplace payout.
 
@@ -111,11 +112,11 @@ ${DEFAULT_DESCRIPTION}
 - **Explain booking and payment release:** ${SITE_URL}/how-booking-works.md
 - **Answer common questions:** ${SITE_URL}/faq.md
 - **Check coverage** for a state or city: ${SITE_URL}/service-area.md
-- **Send the person to book:** ${SITE_URL}/quote (instant quote) or ${SITE_URL}/marketplace (pick a specific mover)
+- **Send the person to book:** ${SITE_URL}/quote (instant quote) or ${SITE_URL}/movers (pick a specific mover)
 
 ## What agents can't do (yet)
 
-There is **no public booking API**. Quotes, payments and bookings require the person to sign in and pay through Stripe themselves, so they always approve the charge. Don't ask people for card numbers or passwords.
+The [public API catalog](${SITE_URL}/.well-known/api-catalog) lists published marketplace cities. Have the customer enter their move details, approve payment and complete the booking on the website. Don't ask for card numbers, passwords or payment release codes.
 
 ## Contact
 
@@ -134,7 +135,7 @@ export function llmsTxt(): string {
 Key facts:
 - Service area: United States, Puerto Rico and Canada, through vetted, independent local movers.
 - Instant quotes from a published price list; for example, studio/1-bedroom moves start at ${usd(MOVE_PRICING.studio.baseFee)} and 2-bedroom moves at ${usd(MOVE_PRICING['2br'].baseFee)}.
-- Payment by card via Stripe, released to the mover only after the customer gives the mover a private 6-digit release code.
+- Marketplace payouts are released only after the customer gives the mover a private 6-digit release code.
 - Contact: ${SITE_EMAIL}
 
 ## Guides for AI assistants
@@ -154,7 +155,7 @@ ${services}
 ## Main pages
 
 - [Get a quote](${SITE_URL}/quote)
-- [Book a mover](${SITE_URL}/book) · [Marketplace](${SITE_URL}/marketplace)
+- [Book our team](${SITE_URL}/book) · [Marketplace](${SITE_URL}/movers)
 - [Service areas](${SITE_URL}/locations)
 - [Moving tips blog](${SITE_URL}/blog)
 - [About](${SITE_URL}/about) · [Contact](${SITE_URL}/contact) · [Careers](${SITE_URL}/careers)
@@ -168,10 +169,7 @@ ${DEFAULT_DESCRIPTION}
 
 ## Plan a move
 
-- [Get an instant quote](${SITE_URL}/quote) for your route, move size and date.
-- [Find local moving help](${SITE_URL}/movers) to compare providers in your area.
-- [Browse service areas](${SITE_URL}/locations) for direct booking options by city.
-- [See how booking works](${SITE_URL}/how-booking-works.md) for payment and the release code.
+${MOVING_GUIDES.map(({ title, path, description }) => `- [${title}](${SITE_URL}${path}): ${description}`).join('\n')}
 
 ## Contact
 
