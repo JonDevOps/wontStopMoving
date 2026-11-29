@@ -1,7 +1,6 @@
 "use client";
 
 import { apiFetch } from "@/lib/api-client";
-import { EmployeeLayout } from "@/components/layout/employee-layout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -68,24 +67,19 @@ export default function AdminJobDetailsPage() {
 
   if (jobLoading) {
     return (
-      <EmployeeLayout isAdmin>
         <div className="p-20 text-center animate-pulse font-black text-muted-foreground uppercase tracking-widest text-xs">
           Loading Job Details...
         </div>
-      </EmployeeLayout>
     );
   }
 
   if (!job) {
     return (
-      <EmployeeLayout isAdmin>
         <div className="p-20 text-center font-bold text-red-500 uppercase">Job not found.</div>
-      </EmployeeLayout>
     );
   }
 
   return (
-    <EmployeeLayout isAdmin>
       <div className="space-y-6 animate-fade-in max-w-5xl mx-auto">
         <div className="flex items-center gap-4">
           <Button variant="ghost" size="icon" asChild>
@@ -193,6 +187,5 @@ export default function AdminJobDetailsPage() {
 
         <JobTeamPanel jobId={id} admin refreshKey={JSON.stringify([job.providerIds, job.employeeIds, job.agentAssignments])} />
       </div>
-    </EmployeeLayout>
   );
 }

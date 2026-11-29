@@ -1,7 +1,6 @@
 
 "use client";
 
-import { EmployeeLayout } from "@/components/layout/employee-layout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -228,9 +227,5 @@ function AdminEmployeesContent() {
 }
 
 export default function AdminEmployeesPage() {
-  return (
-    <EmployeeLayout isAdmin>
-      <AdminEmployeesContent />
-    </EmployeeLayout>
-  );
+  return <AdminEmployeesContent />;
 }

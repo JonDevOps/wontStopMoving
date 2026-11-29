@@ -3,7 +3,6 @@
 import { useAuth, useDoc, useFirestore, useMemoFirebase } from "@/firebase";
 import { idTokenOf, updateApproval, approvalEmailNote } from "@/lib/api-client";
 import { doc } from "firebase/firestore";
-import { EmployeeLayout } from "@/components/layout/employee-layout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ArrowLeft, Sparkles, Mail, Phone, MapPin, Briefcase, FileText, CheckCircle, XCircle } from "lucide-react";
@@ -261,9 +260,5 @@ function ApplicationReviewContent({ id }: { id: string }) {
 export default function ApplicationReviewPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
 
-  return (
-    <EmployeeLayout isAdmin>
-      <ApplicationReviewContent id={id} />
-    </EmployeeLayout>
-  );
+  return <ApplicationReviewContent id={id} />;
 }

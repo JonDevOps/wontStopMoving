@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { EmployeeLayout } from '@/components/layout/employee-layout';
 import { Card, CardContent } from '@/components/ui/card';
 import { useAuth } from '@/firebase';
 import { apiFetch } from '@/lib/api-client';
@@ -51,4 +50,4 @@ function Scorecards() {
   </div>;
 }
 
-export default function AdminScorecardsPage() { return <EmployeeLayout isAdmin><Scorecards /></EmployeeLayout>; }
+export default function AdminScorecardsPage() { return <Scorecards />; }

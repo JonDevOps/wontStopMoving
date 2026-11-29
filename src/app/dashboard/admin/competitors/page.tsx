@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { EmployeeLayout } from '@/components/layout/employee-layout';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -429,4 +428,4 @@ function ProgressView({ progress, us }: { progress?: Progress; us: Metrics }) {
   </div>;
 }
 
-export default function AdminCompetitorsPage() { return <EmployeeLayout isAdmin><Competitors /></EmployeeLayout>; }
+export default function AdminCompetitorsPage() { return <Competitors />; }

@@ -2,7 +2,6 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { EmployeeLayout } from '@/components/layout/employee-layout';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -149,4 +148,4 @@ function Legends() {
   </div>;
 }
 
-export default function LegendsPage() { return <EmployeeLayout isAdmin><Legends /></EmployeeLayout>; }
+export default function LegendsPage() { return <Legends />; }

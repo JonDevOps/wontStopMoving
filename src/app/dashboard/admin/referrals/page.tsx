@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { EmployeeLayout } from '@/components/layout/employee-layout';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -47,4 +46,4 @@ function Referrals() {
   </div>;
 }
 
-export default function AdminReferralsPage() { return <EmployeeLayout isAdmin><Referrals /></EmployeeLayout>; }
+export default function AdminReferralsPage() { return <Referrals />; }

@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { EmployeeLayout } from '@/components/layout/employee-layout';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -263,4 +262,4 @@ function RecruitFinder({ gaps, post, busy }: { gaps: string[]; post: (b: Record<
   </CardContent></Card>;
 }
 
-export default function AdminAgentsPage() { return <EmployeeLayout isAdmin><AgentNetwork /></EmployeeLayout>; }
+export default function AdminAgentsPage() { return <AgentNetwork />; }

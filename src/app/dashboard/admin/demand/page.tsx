@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { EmployeeLayout } from '@/components/layout/employee-layout';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -72,4 +71,4 @@ function Demand() {
   );
 }
 
-export default function AdminDemandPage() { return <EmployeeLayout isAdmin><Demand /></EmployeeLayout>; }
+export default function AdminDemandPage() { return <Demand />; }

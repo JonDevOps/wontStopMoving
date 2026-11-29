@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { getDownloadURL, ref } from 'firebase/storage';
-import { EmployeeLayout } from '@/components/layout/employee-layout';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -92,4 +91,4 @@ function ServiceDesk() {
   </div>;
 }
 
-export default function AdminServicePage() { return <EmployeeLayout isAdmin><ServiceDesk /></EmployeeLayout>; }
+export default function AdminServicePage() { return <ServiceDesk />; }

@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { EmployeeLayout } from '@/components/layout/employee-layout';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -118,4 +117,4 @@ function BlogAdmin() {
   </div>;
 }
 
-export default function AdminBlogPage() { return <EmployeeLayout isAdmin><BlogAdmin /></EmployeeLayout>; }
+export default function AdminBlogPage() { return <BlogAdmin />; }

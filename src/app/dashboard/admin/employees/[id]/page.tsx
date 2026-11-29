@@ -4,7 +4,6 @@
 import { useAuth, useDoc, useFirestore, useMemoFirebase } from "@/firebase";
 import { updateApproval, approvalEmailNote } from "@/lib/api-client";
 import { doc } from "firebase/firestore";
-import { EmployeeLayout } from "@/components/layout/employee-layout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -253,9 +252,5 @@ function EmployeeDetailContent({ id }: { id: string }) {
 export default function EmployeeManagementPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
 
-  return (
-    <EmployeeLayout isAdmin>
-      <EmployeeDetailContent id={id} />
-    </EmployeeLayout>
-  );
+  return <EmployeeDetailContent id={id} />;
 }

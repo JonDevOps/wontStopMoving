@@ -1,7 +1,6 @@
 "use client";
 
 import { useAdminProviders } from "@/hooks/use-admin-providers";
-import { EmployeeLayout } from "@/components/layout/employee-layout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Truck,
@@ -479,9 +478,5 @@ function AdminDashboardContent() {
 }
 
 export default function AdminDashboard() {
-  return (
-    <EmployeeLayout isAdmin>
-      <AdminDashboardContent />
-    </EmployeeLayout>
-  );
+  return <AdminDashboardContent />;
 }

@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { EmployeeLayout } from '@/components/layout/employee-layout';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { useAuth } from '@/firebase';
@@ -118,4 +117,4 @@ function EmailOutbox() {
   </div>;
 }
 
-export default function AdminEmailsPage() { return <EmployeeLayout isAdmin><EmailOutbox /></EmployeeLayout>; }
+export default function AdminEmailsPage() { return <EmailOutbox />; }

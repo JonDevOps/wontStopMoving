@@ -3,7 +3,6 @@ import { moveDay } from "@/lib/move-details";
 
 import Link from "next/link";
 
-import { EmployeeLayout } from "@/components/layout/employee-layout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -233,9 +232,5 @@ function AdminJobsContent() {
 }
 
 export default function AdminJobsPage() {
-  return (
-    <EmployeeLayout isAdmin>
-      <AdminJobsContent />
-    </EmployeeLayout>
-  );
+  return <AdminJobsContent />;
 }

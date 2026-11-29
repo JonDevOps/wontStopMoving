@@ -17,7 +17,6 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { doc, collection, query, where, orderBy } from "firebase/firestore";
-import { EmployeeLayout } from "@/components/layout/employee-layout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { 
@@ -359,9 +358,5 @@ function CustomerDetailContent({ id }: { id: string }) {
 export default function AdminCustomerDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
 
-  return (
-    <EmployeeLayout isAdmin>
-      <CustomerDetailContent id={id} />
-    </EmployeeLayout>
-  );
+  return <CustomerDetailContent id={id} />;
 }
