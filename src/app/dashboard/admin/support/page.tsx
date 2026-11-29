@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { EmployeeLayout } from '@/components/layout/employee-layout';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { useUser } from '@/firebase';
@@ -88,5 +87,5 @@ function SupportInbox() {
 }
 
 export default function SupportPage() {
-  return <EmployeeLayout isAdmin><SupportInbox /></EmployeeLayout>;
+  return <SupportInbox />;
 }

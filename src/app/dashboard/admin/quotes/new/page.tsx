@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { EmployeeLayout } from '@/components/layout/employee-layout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -35,7 +34,7 @@ export default function NewCustomQuotePage() {
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not save quote.'); }
     finally { setBusy(false); }
   }
-  return <EmployeeLayout isAdmin><div className="max-w-2xl mx-auto space-y-6">
+  return <div className="max-w-2xl mx-auto space-y-6">
     <Link href="/dashboard/admin/quotes">← Back to quotes</Link>
     <h1 className="text-3xl font-bold">Create custom quote</h1>
     {saved ? <div className="bg-white rounded-xl p-6 space-y-4">
@@ -57,5 +56,5 @@ export default function NewCustomQuotePage() {
       <Button disabled={busy} type="submit">{busy ? 'Saving…' : 'Save and prepare quote'}</Button>
     </form>}
     {error && <p role="status">{error}</p>}
-  </div></EmployeeLayout>;
+  </div>;
 }

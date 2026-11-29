@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { EmployeeLayout } from '@/components/layout/employee-layout';
 import { Badge } from '@/components/ui/badge';
 import { useAuth } from '@/firebase';
 import { apiFetch } from '@/lib/api-client';
@@ -49,4 +48,4 @@ function Credentials() {
   );
 }
 
-export default function AdminCredentialsPage() { return <EmployeeLayout isAdmin><Credentials /></EmployeeLayout>; }
+export default function AdminCredentialsPage() { return <Credentials />; }

@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { EmployeeLayout } from '@/components/layout/employee-layout';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -103,4 +102,4 @@ function Concierge() {
   );
 }
 
-export default function AdminConciergePage() { return <EmployeeLayout isAdmin><Concierge /></EmployeeLayout>; }
+export default function AdminConciergePage() { return <Concierge />; }

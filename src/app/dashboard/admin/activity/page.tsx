@@ -1,6 +1,5 @@
 'use client';
 
-import { EmployeeLayout } from '@/components/layout/employee-layout';
 import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
 import { collection } from 'firebase/firestore';
 import { useAccountActivity } from '@/hooks/use-account-activity';
@@ -28,4 +27,4 @@ function AccountActivity() {
     })}</tbody></table></div>}
   </div>;
 }
-export default function AccountActivityPage() { return <EmployeeLayout isAdmin><AccountActivity/></EmployeeLayout>; }
+export default function AccountActivityPage() { return <AccountActivity/>; }

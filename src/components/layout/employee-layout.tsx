@@ -14,7 +14,6 @@ import { Crown, UserSearch,
   Calendar, 
   Clock,
   User, 
-  Bell, 
   LogOut, 
   Menu,
   X,
@@ -37,9 +36,10 @@ import { Crown, UserSearch,
   Users,
   Map as MapIcon,
   Radar,
-  ShoppingBag
+  ShoppingBag,
+  type LucideIcon,
 } from "lucide-react";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { useUser, useFirestore, useDoc, useMemoFirebase } from "@/firebase";
 import { doc } from "firebase/firestore";
@@ -51,16 +51,30 @@ import { Notifications } from '@/components/auth/notifications';
 interface NavItem {
   label: string;
   href: string;
-  icon: any;
+  icon: LucideIcon;
 }
 
-export function EmployeeLayout({ children, isAdmin = false }: { children: React.ReactNode, isAdmin?: boolean }) {
+const adminRoot = '/dashboard/admin';
+const employeeRoot = '/dashboard/employee';
+
+export function EmployeeLayout({ children, isAdmin: adminShell = false }: { children: React.ReactNode, isAdmin?: boolean }) {
   const pathname = usePathname();
   const router = useRouter();
   const auth = useAuth();
   const { user, isUserLoading } = useUser();
   const firestore = useFirestore();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const mobileNav = useRef<HTMLElement>(null);
+  const mobileScrollTop = useRef(0);
+
+  useLayoutEffect(() => {
+    if (mobileOpen && mobileNav.current) mobileNav.current.scrollTop = mobileScrollTop.current;
+  }, [mobileOpen]);
+
+  function closeMobileMenu() {
+    mobileScrollTop.current = mobileNav.current?.scrollTop ?? 0;
+    setMobileOpen(false);
+  }
 
   // Lock body scroll when mobile menu is open
   useEffect(() => {
@@ -81,6 +95,9 @@ export function EmployeeLayout({ children, isAdmin = false }: { children: React.
   }, [firestore, user]);
 
   const { data: profile, isLoading: isProfileLoading } = useDoc(userRef);
+  // Staff have historically been able to open the shared lookup at either URL.
+  const isLookup = pathname === `${adminRoot}/lookup` || pathname === `${employeeRoot}/lookup`;
+  const isAdmin = isLookup ? profile?.role === 'admin' : adminShell;
 
   useEffect(() => {
     if (!isUserLoading && !user) {
@@ -138,7 +155,7 @@ export function EmployeeLayout({ children, isAdmin = false }: { children: React.
     { label: "Phone inbox", href: "/dashboard/admin/phone", icon: MessageSquare },
     { label: "Service Desk", href: "/dashboard/admin/service", icon: LifeBuoy },
     { label: "Emails", href: "/dashboard/admin/emails", icon: Mail },
-        { label: "Newsletter", href: "/dashboard/admin/newsletter", icon: Mail },
+    { label: "Newsletter", href: "/dashboard/admin/newsletter", icon: Mail },
     { label: "Mover Payments", href: "/dashboard/admin/mover-payments", icon: Landmark },
     { label: "Blog", href: "/dashboard/admin/blog", icon: Newspaper },
     { label: "Referrals", href: "/dashboard/admin/referrals", icon: Gift },
@@ -153,6 +170,15 @@ export function EmployeeLayout({ children, isAdmin = false }: { children: React.
   ];
 
   const currentNav = isAdmin ? adminNav : employeeNav;
+  const dashboardRoot = isAdmin ? adminRoot : employeeRoot;
+  const activePath = isLookup
+    ? `${dashboardRoot}/lookup`
+    : pathname.startsWith(`${adminRoot}/applications/`) ? `${adminRoot}/careers` : pathname;
+  const navigationLabel = isAdmin ? 'Admin dashboard' : 'Employee dashboard';
+
+  function activeNavigation(href: string) {
+    return activePath === href || (href !== dashboardRoot && activePath.startsWith(`${href}/`));
+  }
 
   const isAuthorized = !isProfileLoading && (
     (isAdmin && profile?.role === 'admin') || 
@@ -184,16 +210,17 @@ export function EmployeeLayout({ children, isAdmin = false }: { children: React.
           </Link>
         </div>
 
-        <nav className="flex-1 px-6 space-y-2 mt-4 overflow-y-auto pb-4">
+        <nav aria-label={navigationLabel} className="flex-1 px-6 space-y-2 mt-4 overflow-y-auto pb-4">
           <p className="text-[10px] font-bold uppercase tracking-widest text-white/30 px-4 mb-4">
             {isAdmin ? "ADMIN CONTROL" : "EMPLOYEE PORTAL"}
           </p>
           {currentNav.map((item) => {
-            const isActive = pathname === item.href || (item.href !== '/dashboard/admin' && pathname.startsWith(item.href));
+            const isActive = activeNavigation(item.href);
             return (
               <Link 
                 key={item.href} 
                 href={item.href}
+                aria-current={isActive ? 'page' : undefined}
                 className={`flex items-center gap-4 px-4 py-3 rounded-xl text-sm font-bold transition-all ${isActive ? 'bg-accent text-white' : 'text-white/60 hover:text-white hover:bg-white/5'}`}
               >
                 <item.icon className="h-5 w-5" />
@@ -223,6 +250,8 @@ export function EmployeeLayout({ children, isAdmin = false }: { children: React.
             <button 
               className="lg:hidden p-2 text-primary"
               onClick={() => setMobileOpen(true)}
+              aria-label={`Open ${navigationLabel.toLowerCase()} menu`}
+              aria-expanded={mobileOpen}
             >
               <Menu className="h-6 w-6" />
             </button>
@@ -244,9 +273,8 @@ export function EmployeeLayout({ children, isAdmin = false }: { children: React.
       </div>
 
       {/* Mobile Nav */}
-      {mobileOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden">
-          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setMobileOpen(false)} />
+        <div hidden={!mobileOpen} className="fixed inset-0 z-50 lg:hidden">
+          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={closeMobileMenu} />
           <aside className="absolute top-0 left-0 w-80 h-full bg-primary text-white flex flex-col animate-in slide-in-from-left duration-300 shadow-2xl">
             <div className="p-8 flex items-center justify-between shrink-0">
               <Link href="/" className="flex items-center gap-2">
@@ -255,20 +283,24 @@ export function EmployeeLayout({ children, isAdmin = false }: { children: React.
                   Wont Stop <span className="text-accent">Moving</span>
                 </span>
               </Link>
-              <button onClick={() => setMobileOpen(false)}><X className="h-6 w-6 text-white" /></button>
+              <button aria-label="Close dashboard menu" onClick={closeMobileMenu}><X className="h-6 w-6 text-white" /></button>
             </div>
-            <nav className="flex-1 px-6 space-y-2 overflow-y-auto py-4">
-              {currentNav.map((item) => (
-                <Link 
-                  key={item.href} 
-                  href={item.href}
-                  onClick={() => setMobileOpen(false)}
-                  className={`flex items-center gap-4 px-4 py-4 rounded-xl text-lg font-bold transition-all ${pathname === item.href ? 'bg-accent text-white' : 'text-white/80 hover:text-white'}`}
-                >
-                  <item.icon className="h-6 w-6" />
-                  {item.label}
-                </Link>
-              ))}
+            <nav ref={mobileNav} aria-label={navigationLabel} className="flex-1 px-6 space-y-2 overflow-y-auto py-4">
+              {currentNav.map((item) => {
+                const isActive = activeNavigation(item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={closeMobileMenu}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={`flex items-center gap-4 px-4 py-4 rounded-xl text-lg font-bold transition-all ${isActive ? 'bg-accent text-white' : 'text-white/80 hover:text-white'}`}
+                  >
+                    <item.icon className="h-6 w-6" />
+                    {item.label}
+                  </Link>
+                );
+              })}
             </nav>
             <div className="p-8 border-t border-white/10 shrink-0">
               <Button 
@@ -281,7 +313,6 @@ export function EmployeeLayout({ children, isAdmin = false }: { children: React.
             </div>
           </aside>
         </div>
-      )}
     </div>
   );
 }

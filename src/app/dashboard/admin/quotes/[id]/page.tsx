@@ -6,7 +6,6 @@ import { apiFetch, idTokenOf } from "@/lib/api-client";
 import { doc } from "firebase/firestore";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { EmployeeLayout } from "@/components/layout/employee-layout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ArrowLeft, Sparkles, Mail, Phone, MapPin, Calculator, Calendar, ShieldCheck, CheckCircle, XCircle, Clock, Truck } from "lucide-react";
@@ -373,9 +372,5 @@ function QuoteReviewContent({ id }: { id: string }) {
 export default function QuoteReviewPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
 
-  return (
-    <EmployeeLayout isAdmin>
-      <QuoteReviewContent id={id} />
-    </EmployeeLayout>
-  );
+  return <QuoteReviewContent id={id} />;
 }

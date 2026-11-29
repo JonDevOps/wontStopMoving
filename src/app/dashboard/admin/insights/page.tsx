@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { EmployeeLayout } from '@/components/layout/employee-layout';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -92,4 +91,4 @@ function Insights() {
   </div>;
 }
 
-export default function AdminInsightsPage() { return <EmployeeLayout isAdmin><Insights /></EmployeeLayout>; }
+export default function AdminInsightsPage() { return <Insights />; }

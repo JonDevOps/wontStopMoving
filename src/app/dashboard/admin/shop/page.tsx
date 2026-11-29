@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { EmployeeLayout } from '@/components/layout/employee-layout';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/firebase';
@@ -37,4 +36,4 @@ function ShopOrders() {
   </div>;
 }
 
-export default function AdminShopPage() { return <EmployeeLayout isAdmin><ShopOrders /></EmployeeLayout>; }
+export default function AdminShopPage() { return <ShopOrders />; }

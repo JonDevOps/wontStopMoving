@@ -1,6 +1,5 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { EmployeeLayout } from '@/components/layout/employee-layout';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { useAuth } from '@/firebase';
@@ -33,7 +32,7 @@ export default function AdminPhonePage() {
     setBusy(item.id); try { await apiFetch(auth, '/api/admin/phone', { action, phone: item.phone }); await load(); } catch (e) { setError(e instanceof Error ? e.message : 'That didn’t work.'); } finally { setBusy(''); }
   }
   const count = (f: typeof filter) => items.filter(i => f === 'all' || (f === 'callback' ? needsCallback(i) : f === 'calls' ? i.kind === 'call' && i.status !== 'likely_spam' : f === 'texts' ? i.kind === 'sms' : i.status === 'likely_spam' || i.status === 'blocked')).length;
-  return <EmployeeLayout isAdmin><main className="space-y-5 max-w-4xl">
+  return <main className="space-y-5 max-w-4xl">
     <h1 className="text-3xl font-bold">Business phone</h1>
     <p className="text-sm text-muted-foreground">Calls and texts to {'1-888-741-MOVE'}, newest first. Missed calls and callers who hung up on hold show under Call back. Refreshes every 30 seconds.</p>
     <div className="flex flex-wrap gap-2">{([['callback', 'Call back'], ['calls', 'Calls'], ['texts', 'Texts'], ['spam', 'Spam & blocked'], ['all', 'All']] as const).map(([v, l]) => <Button key={v} size="sm" variant={filter === v ? 'default' : 'outline'} onClick={() => setFilter(v)}>{l} ({count(v)})</Button>)}<Button size="sm" variant="ghost" onClick={() => void load()}>Refresh</Button></div>
@@ -56,5 +55,5 @@ export default function AdminPhonePage() {
         <Button size="sm" variant="outline" disabled={busy === item.id} onClick={() => void block(item, item.blocked ? 'unblock' : 'block')}><ShieldOff className="h-3.5 w-3.5 mr-1" />{item.blocked ? 'Unblock' : 'Block number'}</Button>
       </div>}
     </article>; })}
-  </main></EmployeeLayout>;
+  </main>;
 }

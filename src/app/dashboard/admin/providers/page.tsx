@@ -1,6 +1,5 @@
 "use client";
 
-import { EmployeeLayout } from "@/components/layout/employee-layout";
 import { Card, CardContent } from "@/components/ui/card";
 import { useAuth, useFirestore } from "@/firebase";
 import { updateApproval, approvalEmailNote } from "@/lib/api-client";
@@ -197,9 +196,5 @@ function ProviderManagementContent() {
 }
 
 export default function ProviderManagementPage() {
-  return (
-    <EmployeeLayout isAdmin>
-      <ProviderManagementContent />
-    </EmployeeLayout>
-  );
+  return <ProviderManagementContent />;
 }

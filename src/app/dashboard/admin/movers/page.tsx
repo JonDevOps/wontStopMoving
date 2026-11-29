@@ -3,7 +3,6 @@
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { EmployeeLayout } from '@/components/layout/employee-layout';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -521,4 +520,4 @@ function WebSection({ web, busy, searchReady, braveReady, onRefresh }: { web: We
   </section>;
 }
 
-export default function MoverRegistryPage() { return <EmployeeLayout isAdmin><Registry /></EmployeeLayout>; }
+export default function MoverRegistryPage() { return <Registry />; }

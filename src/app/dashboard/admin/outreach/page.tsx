@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
-import { EmployeeLayout } from '@/components/layout/employee-layout';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -128,4 +127,4 @@ function Outreach() {
   );
 }
 
-export default function AdminOutreachPage() { return <EmployeeLayout isAdmin><Outreach /></EmployeeLayout>; }
+export default function AdminOutreachPage() { return <Outreach />; }

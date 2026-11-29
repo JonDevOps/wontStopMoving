@@ -1,6 +1,5 @@
 "use client";
 
-import { EmployeeLayout } from "@/components/layout/employee-layout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useCollection, useMemoFirebase, useFirestore } from "@/firebase";
 import { collection, query, orderBy } from "firebase/firestore";
@@ -82,9 +81,5 @@ function AdminApplicationsContent() {
 }
 
 export default function AdminApplicationsPage() {
-  return (
-    <EmployeeLayout isAdmin>
-      <AdminApplicationsContent />
-    </EmployeeLayout>
-  );
+  return <AdminApplicationsContent />;
 }

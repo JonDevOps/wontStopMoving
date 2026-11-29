@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { EmployeeLayout } from '@/components/layout/employee-layout';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -353,4 +352,4 @@ function Settings() {
   </div>;
 }
 
-export default function MarketRadarPage() { return <EmployeeLayout isAdmin><Market /></EmployeeLayout>; }
+export default function MarketRadarPage() { return <Market />; }
