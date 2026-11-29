@@ -24,9 +24,13 @@ test('homepage negotiates Markdown without changing browser or RSC responses', a
     expect(html.headers()['content-type']).toMatch(/^text\/html\b/);
     expect(html.headers()['vary']).toMatch(/\bAccept\b/i);
     expect(html.headers()['vary']).toMatch(/\bRSC\b/i);
+    expect(html.headers()['cache-control']).toMatch(/\bs-maxage=[1-9]\d*/);
     expect(html.headers()['link']).toContain('rel="api-catalog"');
     expect(html.headers()['content-signal']).toBe(signal);
   }
+
+  const afterHtml = await request.get('/', { headers: { Accept: 'text/markdown' } });
+  expect(afterHtml.headers()['content-type']).toMatch(/^text\/markdown\b/);
 
   const flight = await request.get('/?_rsc=agent-readiness', { headers: { Accept: 'text/markdown', RSC: '1' } });
   expect(flight.headers()['content-type']).not.toMatch(/^text\/markdown\b/);
