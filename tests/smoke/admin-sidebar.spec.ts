@@ -33,7 +33,9 @@ async function signInStaff(page: Page, role: 'admin' | 'employee') {
   await page.getByLabel('Email Address').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: `Sign In as ${portal}` }).click();
-  await expect(page).toHaveURL(new RegExp(`/dashboard/${role}$`));
+  // A cold emulator can take longer than the default assertion timeout to
+  // finish the admin invitation check and read the seeded staff profile.
+  await expect(page).toHaveURL(new RegExp(`/dashboard/${role}$`), { timeout: 15_000 });
 }
 
 test('admin dashboard keeps sidebar scroll and highlights the current page @mobile', async ({ page, isMobile }) => {
