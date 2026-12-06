@@ -645,13 +645,17 @@ ${issueBullets}
 
 I already generated your custom /llms.txt file (so ChatGPT & Google AI Overviews cite you accurately), your MovingCompany Google schema, and a live preview of an upgraded site with a 30-second moving cost calculator for ${companyName}.
 
-Happy to send over the 1-page scorecard for free—and if you'd like me to install the full Fix Pack within 48 hours, it's a flat $149 (one direct move pays for it 3x over). Or if you'd rather swap to a fast, $0/month Cloudflare site, I do turnkey launches for $499.
+Happy to send over the 1-page scorecard for free—and if you'd like me to install the full Fix Pack within 48 hours, it's a flat $149 (one direct move pays for it 3x over):
+https://buy.stripe.com/8x2eVfejMbS7eUB7i6cV201
+
+Or if you'd rather swap to a fast, $0/month Cloudflare site with a 30-second Moving Cost Estimator, I do turnkey launches for $499:
+https://buy.stripe.com/3cI8wR2B46xNfYF8macV202
 
 Want me to send the free scorecard + preview link?
 
 Best,
 Jonathan
-wontstopmoving.com`;
+wontstopmoving.com/audit`;
 
   let host = 'localmovers.com';
   try {
