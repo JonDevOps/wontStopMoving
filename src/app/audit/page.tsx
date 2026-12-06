@@ -39,8 +39,10 @@ interface UnlockedFiles {
   robotsTxt: string;
 }
 
-const FIX_PACK_URL = process.env.NEXT_PUBLIC_STRIPE_FIX_PACK_URL || '/contact?offer=fix-pack-149';
-const TURNKEY_SITE_URL = process.env.NEXT_PUBLIC_STRIPE_TURNKEY_SITE_URL || '/contact?offer=turnkey-site-499';
+const FIX_PACK_URL =
+  process.env.NEXT_PUBLIC_STRIPE_FIX_PACK_URL || 'https://buy.stripe.com/8x2eVfejMbS7eUB7i6cV201';
+const TURNKEY_SITE_URL =
+  process.env.NEXT_PUBLIC_STRIPE_TURNKEY_SITE_URL || 'https://buy.stripe.com/3cI8wR2B46xNfYF8macV202';
 
 function gradeBadgeClass(grade: PublicAuditResponse['grade']) {
   if (grade === 'A' || grade === 'B') return 'bg-emerald-100 text-emerald-800 hover:bg-emerald-100';
