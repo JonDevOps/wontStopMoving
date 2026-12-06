@@ -248,6 +248,15 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Student, military and senior discount checks. Customers see their own
+    // outcome; proof documents live in server-only storage and are deleted
+    // after review. Only the server writes these.
+    match /discountVerifications/{uid} {
+      allow get: if isOwner(uid) || isAdmin();
+      allow list: if isAdmin();
+      allow write: if false;
+    }
+
     // Default deny fallback
     match /{document=**} {
       allow read, write: if false;

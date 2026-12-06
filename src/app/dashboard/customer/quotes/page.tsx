@@ -11,7 +11,7 @@ import { format } from "date-fns";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { calculateMoveTotal, isMoveTier } from "@/lib/pricing";
-import { apiFetch } from "@/lib/api-client";
+import { apiFetch, ApiError } from "@/lib/api-client";
 import { useToast } from "@/hooks/use-toast";
 import { TermsConfirmation } from '@/components/legal/terms-confirmation';
 import { TERMS_VERSION } from '@/lib/terms';
@@ -25,14 +25,22 @@ export default function MyQuotesPage() {
   const { toast } = useToast();
   const [payingQuoteId, setPayingQuoteId] = useState<string | null>(null);
   const [checkoutQuoteId, setCheckoutQuoteId] = useState<string | null>(null);
+  // A quote that asked for a student/military/senior discount we haven't verified yet.
+  const [unverifiedDiscountQuoteId, setUnverifiedDiscountQuoteId] = useState<string | null>(null);
 
-  const handlePayQuote = async (quoteId: string) => {
+  const handlePayQuote = async (quoteId: string, acceptFullPrice = false) => {
     setPayingQuoteId(quoteId);
     try {
       // The server reads your quote and calculates the total.
-      const { url } = await apiFetch<{ url: string }>(auth, "/api/stripe/quote-checkout", { quoteId, termsAccepted: true, termsVersion: TERMS_VERSION, useCredit: true });
+      const { url } = await apiFetch<{ url: string }>(auth, "/api/stripe/quote-checkout", { quoteId, termsAccepted: true, termsVersion: TERMS_VERSION, useCredit: true, ...(acceptFullPrice ? { acceptFullPrice: true } : {}) });
       window.location.href = url;
     } catch (error) {
+      if (error instanceof ApiError && error.code === "discount_unverified") {
+        setUnverifiedDiscountQuoteId(quoteId);
+        setCheckoutQuoteId(null);
+        setPayingQuoteId(null);
+        return;
+      }
       toast({
         variant: "destructive",
         title: "Checkout failed",
@@ -96,6 +104,19 @@ export default function MyQuotesPage() {
           </p>
         )}
         <FinancingNote />
+
+        {unverifiedDiscountQuoteId && (
+          <div role="alert" className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 space-y-3">
+            <p className="font-bold">Your discount needs proof first</p>
+            <p>This quote includes the 5% student, military or senior discount. Send us proof once and we’ll apply it, usually within one business day. Or pay now at the full price.</p>
+            <div className="flex flex-wrap gap-2">
+              <Button asChild size="sm"><Link href="/dashboard/customer/discounts">Send proof</Link></Button>
+              <Button size="sm" variant="outline" disabled={payingQuoteId === unverifiedDiscountQuoteId} onClick={() => { const id = unverifiedDiscountQuoteId; setUnverifiedDiscountQuoteId(null); void handlePayQuote(id, true); }}>
+                Pay full price instead
+              </Button>
+            </div>
+          </div>
+        )}
 
         {needsVerification && (
           <div role="status" className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">

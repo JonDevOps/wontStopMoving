@@ -11,7 +11,8 @@ import { adminAuth, adminDb } from "./firebase-admin";
 export type Role = "customer" | "provider" | "employee" | "admin" | "agent";
 
 export class HttpError extends Error {
-  constructor(public status: number, message: string) {
+  /** `code` is an optional machine-readable reason the browser can act on. */
+  constructor(public status: number, message: string, public code?: string) {
     super(message);
   }
 }
@@ -65,7 +66,7 @@ export async function requireRoleFromToken(idToken: string | null | undefined, r
 
 export function errorResponse(error: unknown) {
   if (error instanceof HttpError) {
-    return NextResponse.json({ error: error.message }, { status: error.status });
+    return NextResponse.json({ error: error.message, ...(error.code ? { code: error.code } : {}) }, { status: error.status });
   }
   console.error(error);
   return NextResponse.json({ error: "Something went wrong. Please try again." }, { status: 500 });

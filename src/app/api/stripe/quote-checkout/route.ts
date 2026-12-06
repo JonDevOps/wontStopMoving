@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { checkoutDiscountDecision, claimsDiscount } from "@/lib/discount-verification";
+import { getDiscountVerification } from "@/lib/server/discount-verification";
 import { FieldValue } from 'firebase-admin/firestore';
 import { stripe } from "@/lib/stripe";
 import { calculateMoveTotal, isMoveTier } from "@/lib/pricing";
@@ -15,6 +17,9 @@ import { applyCredit, getWallet, releaseCheckoutCredit } from '@/lib/server/rewa
  * Pays for a quote. The move size, add-ons and discounts are read from the
  * customer's own quote on the server, and the total is calculated here.
  */
+/** An admin-set price (#127) already reflects any discount staff agreed to. */
+const adjustedCandidate = (q: { adjustedTotal?: unknown }) => typeof q.adjustedTotal === 'number' && q.adjustedTotal > 0;
+
 export async function POST(req: Request) {
   try {
     const { user } = await requireRole(req, ["customer", "admin"]);
@@ -51,12 +56,17 @@ export async function POST(req: Request) {
     const addOns = Object.entries(details.addOns || {})
       .filter(([, active]) => active)
       .map(([key]) => key);
+    // Student, military and senior discounts apply only once staff have verified proof.
+    const discount = q.isCustomQuote || adjustedCandidate(q)
+      ? { blocked: false as const, applyDiscount: false }
+      : checkoutDiscountDecision({ claimed: claimsDiscount(details), verification: await getDiscountVerification(user.uid), acceptFullPrice: body.acceptFullPrice === true });
+    if (discount.blocked) {
+      throw new HttpError(409, 'Your quote includes a student, military or senior discount that we haven’t verified yet. Upload your proof to keep the 5% off, or continue at the full price.', 'discount_unverified');
+    }
     // An admin-set price (#127) replaces the calculated one for standard quotes.
     const adjusted = !q.isCustomQuote && typeof q.adjustedTotal === 'number' && q.adjustedTotal > 0 ? q.adjustedTotal : null;
     const total = q.isCustomQuote ? q.pricing.total : adjusted ?? calculateMoveTotal(moveSize, addOns, {
-      isStudent: !!details.isStudent,
-      isMilitary: !!details.isMilitary,
-      isSenior: !!details.isSenior,
+      isStudent: discount.applyDiscount,
       // Service tier the customer chose (#144); anything unknown prices as standard.
       tier: isMoveTier(q.tier) ? q.tier : isMoveTier(details.tier) ? details.tier : undefined,
       isExpress: !!details.addOns?.express,

@@ -38,8 +38,7 @@ import { Crown, UserSearch,
   Radar,
   SearchCheck,
   ShoppingBag,
-  type LucideIcon,
-} from "lucide-react";
+  type LucideIcon, BadgePercent } from "lucide-react";
 import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { useUser, useFirestore, useDoc, useMemoFirebase } from "@/firebase";
@@ -164,6 +163,7 @@ export function EmployeeLayout({ children, isAdmin: adminShell = false }: { chil
     { label: "Shop Orders", href: "/dashboard/admin/shop", icon: ShoppingBag },
     { label: "Providers", href: "/dashboard/admin/providers", icon: UserCheck },
     { label: "Mover Credentials", href: "/dashboard/admin/credentials", icon: BadgeCheck },
+    { label: "Discount Checks", href: "/dashboard/admin/discounts", icon: BadgePercent },
     { label: "Employees", href: "/dashboard/admin/employees", icon: ShieldCheck },
     { label: "Applications", href: "/dashboard/admin/careers", icon: FileText },
     { label: "Team & Admins", href: "/dashboard/admin/team", icon: Users },

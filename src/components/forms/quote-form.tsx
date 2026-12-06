@@ -527,6 +527,7 @@ export function QuoteForm({ providerId, initialSize }: { providerId?: string; in
 
               <div className="pt-4 space-y-4">
                 <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Apply a Discount (5%)</p>
+                <p className="text-xs text-muted-foreground">We’ll ask for proof (a student ID, military ID, or photo ID showing you’re 62 or older) before you pay. The 5% comes off once we’ve verified it.</p>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
                   <div className={`flex items-center gap-3 p-4 rounded-xl border transition-all ${watch("isStudent") ? 'bg-accent/5 border-accent' : 'bg-white border-gray-100'}`}>
                     <Checkbox id="isStudent" checked={watch("isStudent")} onCheckedChange={(val) => setValue("isStudent", val === true)} />

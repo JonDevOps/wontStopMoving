@@ -18,8 +18,15 @@ export async function apiFetch<T = any>(
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || "Request failed.");
+  if (!res.ok) throw new ApiError(data.error || "Request failed.", res.status, typeof data.code === "string" ? data.code : undefined);
   return data as T;
+}
+
+/** An API error with the HTTP status and, when the server sends one, a machine-readable code. */
+export class ApiError extends Error {
+  constructor(message: string, public status: number, public code?: string) {
+    super(message);
+  }
 }
 
 /** The signed-in user's ID token, for server actions that check who is calling. */
