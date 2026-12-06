@@ -1,16 +1,79 @@
+import { createHash } from 'node:crypto';
+import { FieldValue, Timestamp } from 'firebase-admin/firestore';
+import { adminDb } from '@/lib/server/firebase-admin';
+
 /**
- * Simple per-instance rate limiter for public endpoints (by client IP).
- * Not a security boundary on its own; it keeps one visitor from hammering
- * the free government APIs we depend on.
+ * Rate limiting for public and abuse-prone endpoints.
+ *
+ * `allow` is per server instance (in memory): cheap, good enough to keep one
+ * visitor from hammering the free government APIs we depend on. `allowShared`
+ * counts in Firestore, so it holds across instances and restarts; use it where
+ * a bypass costs money or enables guessing (checkout, gift cards).
  */
-const hits = new Map<string, number[]>();
-export function clientIp(req: Request) {
-  return (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || req.headers.get('x-real-ip') || 'unknown';
+
+/**
+ * How many trusted proxies append to X-Forwarded-For in front of the app.
+ * Firebase App Hosting's Google load balancer appends "<client-ip>,<lb-ip>",
+ * so the client is the second entry from the right (1 hop). If the apex is
+ * later proxied through Cloudflare as well, set TRUSTED_PROXY_HOPS=2.
+ */
+function trustedProxyHops(): number {
+  const n = Number(process.env.TRUSTED_PROXY_HOPS ?? 1);
+  return Number.isInteger(n) && n >= 0 && n <= 5 ? n : 1;
 }
+
+/**
+ * The caller's IP, taken from the right-hand side of X-Forwarded-For: entries
+ * on the left are whatever the client sent and can't be trusted.
+ */
+export function clientIpFromHeaders(headers: Headers, hops = trustedProxyHops()): string {
+  const chain = (headers.get('x-forwarded-for') || '')
+    .split(',')
+    .map(s => s.trim())
+    .filter(Boolean);
+  if (chain.length) {
+    const ip = chain[Math.max(0, chain.length - 1 - hops)];
+    if (/^[0-9a-fA-F:.]{2,45}$/.test(ip)) return ip;
+  }
+  // No forwarding header: only in local development (no proxy in front).
+  return 'unknown';
+}
+
+export function clientIp(req: Request) {
+  return clientIpFromHeaders(req.headers);
+}
+
+const hits = new Map<string, number[]>();
 export function allow(key: string, limit: number, windowMs: number) {
   const now = Date.now(), list = (hits.get(key) || []).filter(t => now - t < windowMs);
   if (list.length >= limit) { hits.set(key, list); return false; }
   list.push(now); hits.set(key, list);
   if (hits.size > 20000) hits.delete(hits.keys().next().value!);
   return true;
+}
+
+/**
+ * Fixed-window limit shared by every instance, stored in `rateLimits/*`
+ * (server-only: the Firestore rules' default deny closes it to browsers).
+ * `expiresAt` lets a Firestore TTL policy clean old windows up.
+ * Fails closed: if Firestore can't count, the request is refused.
+ */
+export async function allowShared(key: string, limit: number, windowMs: number): Promise<boolean> {
+  const window = Math.floor(Date.now() / windowMs);
+  const id = `${createHash('sha256').update(key).digest('hex').slice(0, 40)}-${window}`;
+  const ref = adminDb().collection('rateLimits').doc(id);
+  try {
+    return await adminDb().runTransaction(async tx => {
+      const count = Number((await tx.get(ref)).data()?.count || 0);
+      if (count >= limit) return false;
+      tx.set(ref, {
+        count: FieldValue.increment(1),
+        expiresAt: Timestamp.fromMillis((window + 2) * windowMs),
+      }, { merge: true });
+      return true;
+    });
+  } catch (error) {
+    console.error('Shared rate limiter unavailable:', error);
+    return false;
+  }
 }
