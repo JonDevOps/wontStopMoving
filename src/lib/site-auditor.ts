@@ -1,11 +1,10 @@
 /**
- * 21-Point Moving Company Website & AI-Readiness Audit Engine
- * Used by /api/admin/site-audit inside Wont Stop Moving's Admin Dashboard.
+ * Production 21-Point Moving Company Website & AI-Readiness Audit Engine
+ * Live public website scanner used by /api/admin/site-audit and /api/public/site-audit.
  */
 
 export type AuditPillarKey = 'conversion' | 'trust' | 'seo' | 'ai';
 export type AuditImpact = 'High' | 'Medium' | 'Low';
-export type AuditPresetId = 'poor' | 'average' | 'upgraded';
 
 export interface AuditCheck {
   id: string;
@@ -29,14 +28,12 @@ export interface MoverSiteConfig {
   tagline: string;
   city: string;
   serviceAreas: string[];
-  phone: string;
-  phoneHref: string;
+  phone: string | null;
+  phoneHref: string | null;
   email: string;
-  usdot: string;
+  usdot: string | null;
   hourlyRate: number;
   deposit: number;
-  rating: string;
-  reviewCount: string;
 }
 
 export interface AuditDeliverables {
@@ -50,14 +47,13 @@ export interface AuditDeliverables {
 }
 
 export interface SiteAuditReport {
-  mode: 'live' | 'preset';
-  presetId?: AuditPresetId;
+  mode: 'live';
   auditedAt: string;
   url: string;
-  httpStatus?: number;
+  httpStatus: number;
   companyName: string;
   city: string;
-  phone: string;
+  phone: string | null;
   contactEmail: string | null;
   usdot: string;
   ttfbMs: number;
@@ -69,129 +65,15 @@ export interface SiteAuditReport {
   deliverables: AuditDeliverables;
 }
 
-interface PresetFixture {
-  id: AuditPresetId;
-  label: string;
-  url: string;
-  companyName: string;
-  city: string;
-  phone: string;
-  usdot: string;
-  hourlyRate: number;
-  deposit: number;
-  ttfbMs: number;
-  htmlBytes: number;
-  html: string;
-  robotsTxt: string | null;
-  sitemapXml: string | null;
-  llmsTxt: string | null;
-  securityTxt: string | null;
-}
-
-export const AUDIT_PRESETS: Record<AuditPresetId, PresetFixture> = {
-  poor: {
-    id: 'poor',
-    label: 'Weak Local Mover (Demo)',
-    url: 'https://bayvalleyfamilymovers.example',
-    companyName: 'Bay Valley Family Movers',
-    city: 'Oakland, CA',
-    phone: '(510) 555-0194',
-    usdot: 'USDOT #3849201',
-    hourlyRate: 135,
-    deposit: 250,
-    ttfbMs: 1420,
-    htmlBytes: 184000,
-    html: `<!doctype html><html><head><title>Home - Bay Valley</title></head><body>
-      <div class="slider">Welcome to Bay Valley Family Movers! Serving the area since 2012.</div>
-      <div class="text">Call us for moving help. We move apartments and houses. Email info@bayvalleyfamilymovers.example for details.</div>
-      <form><input name="n"><input name="e"><input name="p"><input name="a1"><input name="a2"><input name="d"><input name="s"><input name="m"><button>Send</button></form>
-    </body></html>`,
-    robotsTxt: null,
-    sitemapXml: null,
-    llmsTxt: null,
-    securityTxt: null,
-  },
-  average: {
-    id: 'average',
-    label: 'Regional WordPress Mover (Demo)',
-    url: 'https://metroexpressrelocations.example',
-    companyName: 'Metro Express Relocations',
-    city: 'Austin, TX',
-    phone: '(512) 555-0148',
-    usdot: 'USDOT #2914082',
-    hourlyRate: 145,
-    deposit: 250,
-    ttfbMs: 890,
-    htmlBytes: 122000,
-    html: `<!doctype html><html lang="en"><head>
-      <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-      <title>Metro Express Relocations | Austin Moving Company</title>
-      <meta name="description" content="Trusted local and long-distance movers in Austin, TX. Licensed and insured.">
-      <meta property="og:title" content="Metro Express Relocations">
-    </head><body>
-      <header><a href="tel:+15125550148">(512) 555-0148</a></header>
-      <main>
-        <h1>Austin Local & Long-Distance Moving Company</h1>
-        <p>Serving Austin, Round Rock, and Cedar Park, TX. 4.8 stars from 140+ Google reviews. Licensed USDOT #2914082.</p>
-        <a href="#quote">Request a Free Quote</a>
-        <form id="quote">
-          <input name="name"><input name="email"><input name="phone"><input name="date"><textarea name="notes"></textarea>
-          <button>Submit</button>
-        </form>
-      </main>
-    </body></html>`,
-    robotsTxt: `User-agent: *\nDisallow: /wp-admin/\nSitemap: https://metroexpressrelocations.example/sitemap.xml`,
-    sitemapXml: `<?xml version="1.0"?><urlset><url><loc>https://metroexpressrelocations.example/</loc></url></urlset>`,
-    llmsTxt: null,
-    securityTxt: null,
-  },
-  upgraded: {
-    id: 'upgraded',
-    label: 'Upgraded Benchmark (Demo)',
-    url: 'https://wsm-template-benchmark.example',
-    companyName: 'Wont Stop Moving Template',
-    city: 'San Francisco Bay Area, CA',
-    phone: '(415) 214-5474',
-    usdot: 'USDOT #3948120 • MC #1482910',
-    hourlyRate: 125,
-    deposit: 250,
-    ttfbMs: 95,
-    htmlBytes: 24500,
-    html: `<!doctype html><html lang="en"><head>
-      <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-      <title>Wont Stop Moving Template | Licensed Bay Area Movers — $125/hr</title>
-      <meta name="description" content="Licensed & insured local and interstate movers. Transparent $125/hr pricing, instant moving cost calculator, and $250 refundable deposit.">
-      <meta property="og:title" content="Wont Stop Moving Template — Instant Moving Quotes">
-      <script type="application/ld+json">{"@context":"https://schema.org","@type":"MovingCompany","name":"Wont Stop Moving Template","telephone":"+1-415-214-5474","priceRange":"$$","areaServed":"San Francisco Bay Area, CA"}</script>
-    </head><body>
-      <header><a href="tel:+14152145474">(415) 214-5474</a><a href="#estimator">Get Instant Quote</a></header>
-      <main>
-        <h1>Licensed Bay Area Movers with Transparent $125/hr Pricing</h1>
-        <p>Verified FMCSA carrier USDOT #3948120 • MC #1482910. 4.9/5 rating across 320+ verified customer reviews. Serving San Francisco, Oakland, San Jose, and interstate routes. $125/hr flat rate, $250 refundable booking deposit.</p>
-        <section id="estimator" data-quote-calculator="true">
-          <h2>Instant Moving Cost Calculator</h2>
-          <form><input name="size"><input name="miles"><input name="email"><button>Lock In Quote</button></form>
-        </section>
-        <section id="faq">
-          <h2>Frequently Asked Questions</h2>
-          <details><summary>Are deposits refundable?</summary><p>Yes, refundable with 48+ hours notice.</p></details>
-          <details><summary>Are you licensed and insured?</summary><p>Yes, USDOT #3948120 and full cargo coverage.</p></details>
-        </section>
-      </main>
-    </body></html>`,
-    robotsTxt: `User-agent: *\nAllow: /\nContent-Signal: ai-train=no, search=yes, ai-input=yes\nSitemap: https://wsm-template-benchmark.example/sitemap.xml`,
-    sitemapXml: `<?xml version="1.0"?><urlset><url><loc>https://wsm-template-benchmark.example/</loc></url></urlset>`,
-    llmsTxt: `# Wont Stop Moving Template\n> Licensed local & interstate movers ($125/hr).\n- Instant Quote Calculator\n- USDOT #3948120`,
-    securityTxt: `Contact: mailto:security@wontstopmoving.com\nExpires: 2027-12-31T00:00:00Z`,
-  },
-};
-
 const PRIVATE_HOST_RE =
   /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|0\.0\.0\.0|\[?::1\]?|169\.254\.|metadata\.google\.internal)/i;
 
+const IGNORED_EMAIL_RE =
+  /(example\.com|sentry\.io|wixpress\.com|wordpress\.org|googleapis\.com|cloudflare\.com|noreply@|no-reply@|donotreply@|\.png$|\.jpg$|\.webp$)/i;
+
 export function normalizeAuditUrl(raw: string): URL {
   let str = String(raw || '').trim();
-  if (!str) throw new Error('Enter a moving company website URL or pick a demo preset.');
+  if (!str) throw new Error('Enter a moving company website URL.');
   if (!/^https?:\/\//i.test(str)) str = `https://${str}`;
   let parsed: URL;
   try {
@@ -203,7 +85,7 @@ export function normalizeAuditUrl(raw: string): URL {
     throw new Error('Only http:// and https:// URLs are supported.');
   }
   if (PRIVATE_HOST_RE.test(parsed.hostname) || parsed.hostname.endsWith('.local') || parsed.hostname.endsWith('.internal')) {
-    throw new Error('Private or local network URLs cannot be scanned. Use a public domain or a preset.');
+    throw new Error('Private or local network URLs cannot be scanned. Use a public domain.');
   }
   return parsed;
 }
@@ -268,22 +150,6 @@ function decodeBasicEntities(s: string): string {
     .replace(/&gt;/g, '>');
 }
 
-interface ExtractedMeta {
-  title: string;
-  description: string;
-  h1s: string[];
-  plainText: string;
-  phone: string;
-  contactEmail: string | null;
-  usdot: string | null;
-  hourlyRate: number;
-  companyName: string;
-  city: string;
-  hostname: string;
-}
-
-const IGNORED_EMAIL_RE = /(example\.com|sentry\.io|wixpress\.com|wordpress\.org|googleapis\.com|cloudflare\.com|noreply@|no-reply@|donotreply@|\.png$|\.jpg$|\.webp$)/i;
-
 function extractContactEmail(html: string, plainText: string): string | null {
   const mailtoMatch = html.match(/href=["']mailto:([^"'?&\s]+@[^"'?&\s]+)["']/i);
   if (mailtoMatch && !IGNORED_EMAIL_RE.test(mailtoMatch[1])) {
@@ -294,6 +160,20 @@ function extractContactEmail(html: string, plainText: string): string | null {
     if (!IGNORED_EMAIL_RE.test(candidate)) return candidate.trim().toLowerCase();
   }
   return null;
+}
+
+interface ExtractedMeta {
+  title: string;
+  description: string;
+  h1s: string[];
+  plainText: string;
+  phone: string | null;
+  contactEmail: string | null;
+  usdot: string | null;
+  hourlyRate: number;
+  companyName: string;
+  city: string;
+  hostname: string;
 }
 
 function extractMeta(html: string, finalUrl: string): ExtractedMeta {
@@ -309,7 +189,7 @@ function extractMeta(html: string, finalUrl: string): ExtractedMeta {
   const plainText = stripHtml(html);
 
   const phoneMatch = html.match(/href=["']tel:([^"']+)["']/i) || plainText.match(/(\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4})/);
-  const phone = phoneMatch ? phoneMatch[1].replace(/^\+1/, '').replace(/^-+/, '').trim() : '(555) 234-5678';
+  const phone = phoneMatch ? phoneMatch[1].replace(/^\+1/, '').replace(/^-+/, '').trim() : null;
   const contactEmail = extractContactEmail(html, plainText);
 
   const usdotMatch = plainText.match(/\b(?:US\s*DOT|USDOT|DOT)\s*#?:?\s*(\d{5,8})\b/i);
@@ -318,7 +198,7 @@ function extractMeta(html: string, finalUrl: string): ExtractedMeta {
   const rateMatch = plainText.match(/\$(\d{2,3})\s*(?:\/\s*hr|per\s*hour|an\s*hour)/i);
   const hourlyRate = rateMatch ? Number(rateMatch[1]) : 135;
 
-  let hostname = 'localmovers.com';
+  let hostname = 'movingcompany.com';
   try {
     hostname = new URL(finalUrl).hostname.replace(/^www\./, '');
   } catch {
@@ -347,7 +227,7 @@ function extractMeta(html: string, finalUrl: string): ExtractedMeta {
     usdot: usdotMatch ? `USDOT #${usdotMatch[1]}${mcMatch ? ` • MC #${mcMatch[1]}` : ''}` : null,
     hourlyRate,
     companyName,
-    city: cityMatch ? cityMatch[1] : 'Your Metro Area',
+    city: cityMatch ? cityMatch[1] : 'Local Service Area',
     hostname,
   };
 }
@@ -383,7 +263,7 @@ function evaluateChecks(input: {
 
   const hasUsdot = Boolean(meta.usdot) || /\b(usdot|fmcsa|licensed\s*(?:&|and)\s*insured|cal-t|txdmv)\b/i.test(lowerText);
   const hasLocalPresence =
-    meta.city !== 'Your Metro Area' || /\b(serving|service area|local movers|address|street|ave|blvd|suite)\b/i.test(lowerText);
+    meta.city !== 'Local Service Area' || /\b(serving|service area|local movers|address|street|ave|blvd|suite)\b/i.test(lowerText);
   const hasReviews = /\b(reviews?|testimonials?|stars?|4\.[5-9]|5\.0|google reviews|yelp|verified customers?)\b/i.test(lowerText);
   const hasSecurityTxt = Boolean(securityTxt && /contact:/i.test(securityTxt));
 
@@ -481,9 +361,7 @@ function evaluateChecks(input: {
     },
     {
       id: 'security_txt', pillar: 'trust', title: 'RFC 9116 security.txt Disclosure', weight: 2, pass: hasSecurityTxt, impact: 'Low',
-      detail: hasSecurityTxt
-        ? '/.well-known/security.txt is present.'
-        : 'No /.well-known/security.txt found.',
+      detail: hasSecurityTxt ? '/.well-known/security.txt is present.' : 'No /.well-known/security.txt found.',
       fix: 'Add a static /.well-known/security.txt file with contact email and expiry.',
     },
 
@@ -583,7 +461,8 @@ function generateDeliverables(params: {
   url: string;
   companyName: string;
   city: string;
-  phone: string;
+  phone: string | null;
+  contactEmail: string | null;
   usdot: string | null;
   hourlyRate: number;
   deposit: number;
@@ -591,11 +470,17 @@ function generateDeliverables(params: {
   grade: SiteAuditReport['grade'];
   checks: AuditCheck[];
 }): AuditDeliverables {
-  const { url, companyName, city, phone, usdot, hourlyRate, deposit, score, grade, checks } = params;
-  const safeUsdot = usdot || 'USDOT #[INSERT-NUMBER]';
+  const { url, companyName, city, phone, contactEmail, usdot, hourlyRate, deposit, score, grade, checks } = params;
   const failed = checks.filter((c) => !c.pass);
   const top3 = failed.slice(0, 3);
   const cleanOrigin = url.replace(/\/+$/, '');
+
+  let host = 'movingcompany.com';
+  try {
+    host = new URL(cleanOrigin).hostname.replace(/^www\./, '');
+  } catch {
+    // fallback
+  }
 
   const llmsTxt = `# ${companyName}
 
@@ -603,10 +488,8 @@ function generateDeliverables(params: {
 
 ## Quick Facts
 - **Business Name:** ${companyName}
-- **Primary Service Area:** ${city} & surrounding metro routes
-- **License & Compliance:** ${safeUsdot}
-- **Phone:** ${phone}
-- **Website:** ${cleanOrigin}
+- **Primary Service Area:** ${city}
+${usdot ? `- **License & Compliance:** ${usdot}\n` : ''}${phone ? `- **Phone:** ${phone}\n` : ''}- **Website:** ${cleanOrigin}
 - **Starting Rate:** $${hourlyRate}/hr (2-mover crew + equipped truck)
 - **Booking Deposit:** $${deposit} (credited to final bill, refundable with 48+ hours notice)
 
@@ -617,12 +500,12 @@ function generateDeliverables(params: {
 - [Instant Moving Cost Estimator](${cleanOrigin}/#estimator): Calculate crew size, hours, and ballpark price in 30 seconds
 `;
 
-  const jsonLdObj = {
+  const jsonLdObj: Record<string, unknown> = {
     '@context': 'https://schema.org',
     '@type': 'MovingCompany',
     name: companyName,
     url: cleanOrigin,
-    telephone: phone,
+    ...(phone ? { telephone: phone } : {}),
     priceRange: '$$',
     areaServed: { '@type': 'City', name: city },
     description: `Licensed moving company serving ${city}. Transparent $${hourlyRate}/hr crew rates and instant online moving estimates.`,
@@ -674,32 +557,19 @@ Best,
 Jonathan
 wontstopmoving.com/audit`;
 
-  const outreachDraft = `DRAFT ONLY — REVIEW & APPROVE BEFORE SENDING
-==================================================
-Subject: ${outreachSubject}
-
-${outreachBody}`;
-
-  let host = 'localmovers.com';
-  try {
-    host = new URL(cleanOrigin).hostname.replace(/^www\./, '');
-  } catch {
-    // fallback
-  }
+  const outreachDraft = `Subject: ${outreachSubject}\n\n${outreachBody}`;
 
   const siteConfig: MoverSiteConfig = {
     companyName,
     tagline: `Stress-Free Local & Long-Distance Moving in ${city}`,
     city,
-    serviceAreas: [city, 'Downtown Metro', 'North Suburbs', 'Eastside', 'Westside', 'Interstate Routes'],
+    serviceAreas: [city, 'Nearby Suburbs', 'Metro Area', 'Long-Distance Routes'],
     phone,
-    phoneHref: `tel:${phone.replace(/[^\d+]/g, '')}`,
-    email: `quotes@${host}`,
-    usdot: safeUsdot,
+    phoneHref: phone ? `tel:${phone.replace(/[^\d+]/g, '')}` : null,
+    email: contactEmail || `quotes@${host}`,
+    usdot,
     hourlyRate,
     deposit,
-    rating: '4.9',
-    reviewCount: '180+',
   };
 
   return {
@@ -713,58 +583,8 @@ ${outreachBody}`;
   };
 }
 
-export async function runSiteAudit(input: { url?: string; preset?: string }): Promise<SiteAuditReport> {
-  if (input.preset && input.preset in AUDIT_PRESETS) {
-    const p = AUDIT_PRESETS[input.preset as AuditPresetId];
-    const meta = extractMeta(p.html, p.url);
-    const mergedMeta: ExtractedMeta = {
-      ...meta,
-      companyName: p.companyName,
-      city: p.city,
-      phone: p.phone,
-      usdot: p.id === 'poor' ? null : p.usdot,
-      hourlyRate: p.hourlyRate,
-    };
-    const evalResult = evaluateChecks({
-      url: p.url,
-      html: p.html,
-      robotsTxt: p.robotsTxt,
-      sitemapXml: p.sitemapXml,
-      llmsTxt: p.llmsTxt,
-      securityTxt: p.securityTxt,
-      ttfbMs: p.ttfbMs,
-      htmlBytes: p.htmlBytes,
-      meta: mergedMeta,
-    });
-    const deliverables = generateDeliverables({
-      url: p.url,
-      companyName: p.companyName,
-      city: p.city,
-      phone: p.phone,
-      usdot: p.usdot,
-      hourlyRate: p.hourlyRate,
-      deposit: p.deposit,
-      ...evalResult,
-    });
-
-    return {
-      mode: 'preset',
-      presetId: p.id,
-      auditedAt: new Date().toISOString(),
-      url: p.url,
-      companyName: p.companyName,
-      city: p.city,
-      phone: p.phone,
-      contactEmail: meta.contactEmail,
-      usdot: mergedMeta.usdot || 'Not detected on page',
-      ttfbMs: p.ttfbMs,
-      htmlKb: Number((p.htmlBytes / 1024).toFixed(1)),
-      ...evalResult,
-      deliverables,
-    };
-  }
-
-  const parsed = normalizeAuditUrl(input.url || '');
+export async function runSiteAudit(input: { url: string }): Promise<SiteAuditReport> {
+  const parsed = normalizeAuditUrl(input.url);
   const origin = parsed.origin;
 
   const [homeRes, robotsRes, sitemapRes, llmsRes, secRes] = await Promise.all([
@@ -777,7 +597,7 @@ export async function runSiteAudit(input: { url?: string; preset?: string }): Pr
 
   if (!homeRes.ok && !homeRes.text) {
     throw new Error(
-      `Could not fetch ${parsed.href} (${homeRes.error || `HTTP ${homeRes.status}`}). Try another public URL or a demo preset.`
+      `Could not fetch ${parsed.href} (${homeRes.error || `HTTP ${homeRes.status}`}). Check that the website is publicly reachable.`
     );
   }
 
@@ -799,6 +619,7 @@ export async function runSiteAudit(input: { url?: string; preset?: string }): Pr
     companyName: meta.companyName,
     city: meta.city,
     phone: meta.phone,
+    contactEmail: meta.contactEmail,
     usdot: meta.usdot,
     hourlyRate: meta.hourlyRate,
     deposit: 250,

@@ -110,9 +110,10 @@ function TemplateUpgradePreview({ config }: { config: MoverSiteConfig }) {
   return (
     <div className="rounded-xl border bg-white overflow-hidden shadow-sm">
       <div className="bg-slate-900 text-slate-100 px-5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
-        <span>{config.usdot} · Licensed &amp; Insured Carrier</span>
-        <span>★ {config.rating}/5 ({config.reviewCount} Verified Moves)</span>
-        <span className="font-bold text-amber-300">Call {config.phone}</span>
+        <span>{config.usdot ? `${config.usdot} · Licensed & Insured` : 'Licensed & Insured Moving Services'}</span>
+        <span className="font-bold text-amber-300">
+          {config.phone ? `Call ${config.phone}` : config.email}
+        </span>
       </div>
 
       <div className="border-b px-6 py-4 flex flex-wrap items-center justify-between gap-3 bg-white">
@@ -236,7 +237,7 @@ export default function AdminSiteAuditPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [report, setReport] = useState<AuditReportWithId | null>(null);
-  const [tab, setTab] = useState<WorkspaceTab>('scorecard');
+  const [tab, setTab] = useState<WorkspaceTab>('saved');
   const [findingFilter, setFindingFilter] = useState<FindingFilter>('all');
   const [deliverableKey, setDeliverableKey] = useState<DeliverableKey>('llmsTxt');
   const [copied, setCopied] = useState(false);
@@ -273,7 +274,7 @@ export default function AdminSiteAuditPage() {
   }, []);
 
   const runAudit = useCallback(
-    async (payload: { url?: string; preset?: string; dot?: string; companyName?: string; email?: string }) => {
+    async (payload: { url: string; dot?: string; companyName?: string; email?: string }) => {
       setLoading(true);
       setError('');
       try {
@@ -281,7 +282,7 @@ export default function AdminSiteAuditPage() {
         setReport(res);
         hydrateComposer(res);
         setTab('scorecard');
-        if (res.mode === 'live') loadSavedAudits();
+        loadSavedAudits();
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Site audit failed.');
       } finally {
@@ -291,7 +292,7 @@ export default function AdminSiteAuditPage() {
     [auth, loadSavedAudits, hydrateComposer]
   );
 
-  // Auto-audit query params (?url=...&dot=...&name=...&email=...) from FMCSA Registry, otherwise load demo preset
+  // Auto-audit query params (?url=...&dot=...&name=...&email=...) from FMCSA Registry; otherwise show real Saved Audits queue
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const initialUrl = params.get('url');
@@ -301,8 +302,6 @@ export default function AdminSiteAuditPage() {
     if (initialUrl) {
       setUrlInput(initialUrl);
       void runAudit({ url: initialUrl, dot: initialDot, companyName: initialName, email: initialEmail });
-    } else {
-      void runAudit({ preset: 'poor' });
     }
     loadSavedAudits();
     void apiFetch<{ competitors?: TrackedCompetitorLite[] }>(auth, '/api/admin/competitors')
@@ -547,15 +546,8 @@ export default function AdminSiteAuditPage() {
             >
               amovingservice.com
             </Button>
-            <span className="font-semibold text-muted-foreground ml-2">Demo Presets:</span>
-            <Button type="button" size="sm" variant="outline" disabled={loading} onClick={() => void runAudit({ preset: 'poor' })}>
-              Weak Local Mover
-            </Button>
-            <Button type="button" size="sm" variant="outline" disabled={loading} onClick={() => void runAudit({ preset: 'average' })}>
-              Regional WP Mover
-            </Button>
-            <Button type="button" size="sm" variant="outline" disabled={loading} onClick={() => void runAudit({ preset: 'upgraded' })}>
-              Upgraded Benchmark
+            <Button asChild type="button" size="sm" variant="outline" className="ml-auto">
+              <Link href="/dashboard/admin/movers">Browse FMCSA Mover Registry →</Link>
             </Button>
           </div>
 
@@ -589,24 +581,25 @@ export default function AdminSiteAuditPage() {
         </CardContent>
       </Card>
 
-      {/* Workspace Tabs */}
-      {report && (
-        <>
-          {sendNotice && (
-            <p role="status" className="text-sm font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-4 py-2.5 flex items-center justify-between gap-2 print:hidden">
-              <span>{sendNotice}</span>
-              <Link href="/dashboard/admin/emails" className="underline text-xs font-bold shrink-0">
-                Open Admin → Emails
-              </Link>
-            </p>
-          )}
-          {sendError && (
-            <p role="alert" className="text-sm font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-4 py-2.5 print:hidden">
-              {sendError}
-            </p>
-          )}
+      {/* Outreach Status Banners */}
+      {sendNotice && (
+        <p role="status" className="text-sm font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-4 py-2.5 flex items-center justify-between gap-2 print:hidden">
+          <span>{sendNotice}</span>
+          <Link href="/dashboard/admin/emails" className="underline text-xs font-bold shrink-0">
+            Open Admin → Emails
+          </Link>
+        </p>
+      )}
+      {sendError && (
+        <p role="alert" className="text-sm font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-4 py-2.5 print:hidden">
+          {sendError}
+        </p>
+      )}
 
-          <div className="flex flex-wrap gap-2 print:hidden" role="tablist" aria-label="Site audit views">
+      {/* Workspace Tabs */}
+      <div className="flex flex-wrap gap-2 print:hidden" role="tablist" aria-label="Site audit views">
+        {report && (
+          <>
             <Button
               type="button"
               role="tab"
@@ -647,27 +640,27 @@ export default function AdminSiteAuditPage() {
               <Sparkles className="h-4 w-4" />
               $499 Upgraded Site Preview
             </Button>
-            <Button
-              type="button"
-              role="tab"
-              aria-selected={tab === 'saved'}
-              variant={tab === 'saved' ? 'default' : 'outline'}
-              onClick={() => setTab('saved')}
-            >
-              Saved Audits ({savedAudits.length})
-            </Button>
-          </div>
+          </>
+        )}
+        <Button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'saved'}
+          variant={tab === 'saved' ? 'default' : 'outline'}
+          onClick={() => setTab('saved')}
+        >
+          Saved Audits ({savedAudits.length})
+        </Button>
+      </div>
 
-          {tab === 'scorecard' && (
+      {report && tab === 'scorecard' && (
             <div className="space-y-6">
               {/* Top Scorecard + Pillars + ROI */}
               <div className="grid lg:grid-cols-3 gap-6">
                 <Card className="bg-white">
                   <CardContent className="p-6 space-y-4">
                     <div className="flex items-center justify-between gap-2">
-                      <Badge variant="secondary">
-                        {report.mode === 'live' ? `Live Scan (HTTP ${report.httpStatus || 200})` : 'Demo Snapshot'}
-                      </Badge>
+                      <Badge variant="secondary">Live Scan (HTTP {report.httpStatus || 200})</Badge>
                       <Badge className={gradeBadgeClass(report.grade)}>Grade {report.grade}</Badge>
                     </div>
                     <div>
@@ -840,7 +833,7 @@ export default function AdminSiteAuditPage() {
             </div>
           )}
 
-          {tab === 'outreach' && (
+          {report && tab === 'outreach' && (
             <Card className="bg-white">
               <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">
                 <div>
@@ -957,7 +950,7 @@ export default function AdminSiteAuditPage() {
             </Card>
           )}
 
-          {tab === 'deliverables' && (
+          {report && tab === 'deliverables' && (
             <Card className="bg-white">
               <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">
                 <div>
@@ -998,7 +991,7 @@ export default function AdminSiteAuditPage() {
             </Card>
           )}
 
-          {tab === 'preview' && <TemplateUpgradePreview config={report.deliverables.siteConfig} />}
+          {report && tab === 'preview' && <TemplateUpgradePreview config={report.deliverables.siteConfig} />}
 
           {tab === 'saved' && (
             <Card className="bg-white">
@@ -1168,8 +1161,6 @@ export default function AdminSiteAuditPage() {
               </CardContent>
             </Card>
           )}
-        </>
-      )}
     </div>
   );
 }

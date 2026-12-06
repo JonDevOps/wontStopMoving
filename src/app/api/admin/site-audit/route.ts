@@ -76,17 +76,16 @@ export async function POST(req: Request) {
   try {
     await requireRole(req, ['admin']);
     const body = await readJson(req);
-    const url = typeof body.url === 'string' ? body.url : undefined;
-    const preset = typeof body.preset === 'string' ? body.preset : undefined;
+    const url = typeof body.url === 'string' ? body.url.trim() : '';
     const dot = typeof body.dot === 'string' ? body.dot.replace(/\D/g, '').slice(0, 12) : undefined;
     const overrideName = typeof body.companyName === 'string' ? body.companyName.trim().slice(0, 100) : undefined;
     const overrideEmail = typeof body.email === 'string' && body.email.includes('@') ? body.email.trim().toLowerCase().slice(0, 160) : undefined;
 
-    if (!url && !preset) {
-      throw new HttpError(400, 'Provide a moving company website URL or a preset.');
+    if (!url) {
+      throw new HttpError(400, 'Provide a moving company website URL.');
     }
 
-    const report = await runSiteAudit({ url, preset });
+    const report = await runSiteAudit({ url });
     if (overrideName) {
       report.companyName = overrideName;
       report.deliverables.siteConfig.companyName = overrideName;
@@ -95,38 +94,35 @@ export async function POST(req: Request) {
       report.contactEmail = overrideEmail;
     }
 
-    let auditId: string | null = null;
-    if (report.mode === 'live') {
-      const failed = report.checks.filter((c) => !c.pass);
-      const topGaps = failed
-        .filter((c) => c.impact === 'High')
-        .concat(failed.filter((c) => c.impact !== 'High'))
-        .slice(0, 3)
-        .map((c) => c.title);
+    const failed = report.checks.filter((c) => !c.pass);
+    const topGaps = failed
+      .filter((c) => c.impact === 'High')
+      .concat(failed.filter((c) => c.impact !== 'High'))
+      .slice(0, 3)
+      .map((c) => c.title);
 
-      auditId = docIdForAudit(report.url, dot);
-      await adminDb()
-        .collection('siteAudits')
-        .doc(auditId)
-        .set(
-          {
-            url: report.url,
-            companyName: report.companyName,
-            city: report.city,
-            dot: dot || null,
-            usdot: report.usdot,
-            ...(report.contactEmail ? { contactEmail: report.contactEmail } : {}),
-            score: report.score,
-            grade: report.grade,
-            failedCount: failed.length,
-            topGaps,
-            ttfbMs: report.ttfbMs,
-            auditedAt: report.auditedAt,
-            updatedAt: FieldValue.serverTimestamp(),
-          },
-          { merge: true }
-        );
-    }
+    const auditId = docIdForAudit(report.url, dot);
+    await adminDb()
+      .collection('siteAudits')
+      .doc(auditId)
+      .set(
+        {
+          url: report.url,
+          companyName: report.companyName,
+          city: report.city,
+          dot: dot || null,
+          usdot: report.usdot,
+          ...(report.contactEmail ? { contactEmail: report.contactEmail } : {}),
+          score: report.score,
+          grade: report.grade,
+          failedCount: failed.length,
+          topGaps,
+          ttfbMs: report.ttfbMs,
+          auditedAt: report.auditedAt,
+          updatedAt: FieldValue.serverTimestamp(),
+        },
+        { merge: true }
+      );
 
     return NextResponse.json({ ...report, auditId }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
