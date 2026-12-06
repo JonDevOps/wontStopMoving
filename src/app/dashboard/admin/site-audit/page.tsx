@@ -1,28 +1,34 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import {
   CheckCircle2,
   Copy,
   Download,
   ExternalLink,
+  Mail,
   Printer,
   SearchCheck,
+  Send,
   Sparkles,
   XCircle,
+  Zap,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import { useAuth } from '@/firebase';
 import { apiFetch } from '@/lib/api-client';
 import type { AuditDeliverables, MoverSiteConfig, SiteAuditReport } from '@/lib/site-auditor';
 
-type WorkspaceTab = 'scorecard' | 'deliverables' | 'preview' | 'saved';
-type DeliverableKey = keyof AuditDeliverables;
+type WorkspaceTab = 'scorecard' | 'outreach' | 'deliverables' | 'preview' | 'saved';
+type DeliverableKey = Exclude<keyof AuditDeliverables, 'outreachSubject' | 'outreachBody'>;
 type FindingFilter = 'all' | 'fail' | 'pass';
+type AuditReportWithId = SiteAuditReport & { auditId?: string | null };
 
 interface SavedSiteAudit {
   id: string;
@@ -31,12 +37,16 @@ interface SavedSiteAudit {
   city: string;
   dot: string | null;
   usdot: string;
+  contactEmail: string | null;
   score: number;
   grade: SiteAuditReport['grade'];
   failedCount: number;
   topGaps: string[];
   ttfbMs: number;
   auditedAt: string;
+  lastOutreachTo: string | null;
+  lastOutreachStatus: string | null;
+  lastOutreachSentAt: string | null;
 }
 
 interface TrackedCompetitorLite {
@@ -225,7 +235,7 @@ export default function AdminSiteAuditPage() {
   const [urlInput, setUrlInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [report, setReport] = useState<SiteAuditReport | null>(null);
+  const [report, setReport] = useState<AuditReportWithId | null>(null);
   const [tab, setTab] = useState<WorkspaceTab>('scorecard');
   const [findingFilter, setFindingFilter] = useState<FindingFilter>('all');
   const [deliverableKey, setDeliverableKey] = useState<DeliverableKey>('llmsTxt');
@@ -235,6 +245,16 @@ export default function AdminSiteAuditPage() {
   const [competitors, setCompetitors] = useState<TrackedCompetitorLite[]>([]);
   const [savedAudits, setSavedAudits] = useState<SavedSiteAudit[]>([]);
 
+  // Outreach send state (Review & Send + 1-Click Auto-Send + Batch)
+  const [sendTo, setSendTo] = useState('');
+  const [sendSubject, setSendSubject] = useState('');
+  const [sendBody, setSendBody] = useState('');
+  const [allowResend, setAllowResend] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [sendNotice, setSendNotice] = useState('');
+  const [sendError, setSendError] = useState('');
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+
   const loadSavedAudits = useCallback(() => {
     void apiFetch<{ audits?: SavedSiteAudit[] }>(auth, '/api/admin/site-audit')
       .then((d) => setSavedAudits(d.audits || []))
@@ -243,13 +263,23 @@ export default function AdminSiteAuditPage() {
       });
   }, [auth]);
 
+  const hydrateComposer = useCallback((res: AuditReportWithId) => {
+    setSendTo(res.contactEmail || '');
+    setSendSubject(res.deliverables.outreachSubject);
+    setSendBody(res.deliverables.outreachBody);
+    setAllowResend(false);
+    setSendNotice('');
+    setSendError('');
+  }, []);
+
   const runAudit = useCallback(
-    async (payload: { url?: string; preset?: string; dot?: string; companyName?: string }) => {
+    async (payload: { url?: string; preset?: string; dot?: string; companyName?: string; email?: string }) => {
       setLoading(true);
       setError('');
       try {
-        const res = await apiFetch<SiteAuditReport>(auth, '/api/admin/site-audit', payload);
+        const res = await apiFetch<AuditReportWithId>(auth, '/api/admin/site-audit', payload);
         setReport(res);
+        hydrateComposer(res);
         setTab('scorecard');
         if (res.mode === 'live') loadSavedAudits();
       } catch (err) {
@@ -258,18 +288,19 @@ export default function AdminSiteAuditPage() {
         setLoading(false);
       }
     },
-    [auth, loadSavedAudits]
+    [auth, loadSavedAudits, hydrateComposer]
   );
 
-  // Auto-audit query params (?url=...&dot=...&name=...) from FMCSA Registry, otherwise load demo preset
+  // Auto-audit query params (?url=...&dot=...&name=...&email=...) from FMCSA Registry, otherwise load demo preset
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const initialUrl = params.get('url');
     const initialDot = params.get('dot') || undefined;
     const initialName = params.get('name') || undefined;
+    const initialEmail = params.get('email') || undefined;
     if (initialUrl) {
       setUrlInput(initialUrl);
-      void runAudit({ url: initialUrl, dot: initialDot, companyName: initialName });
+      void runAudit({ url: initialUrl, dot: initialDot, companyName: initialName, email: initialEmail });
     } else {
       void runAudit({ preset: 'poor' });
     }
@@ -283,6 +314,92 @@ export default function AdminSiteAuditPage() {
         // Optional helper list; ignore if unavailable
       });
   }, [auth, runAudit, loadSavedAudits]);
+
+  const sendOutreachSingle = useCallback(
+    async (opts: {
+      to: string;
+      subject?: string;
+      body?: string;
+      auditId?: string | null;
+      companyName?: string;
+      url?: string;
+      score?: number;
+      grade?: string;
+      topGaps?: string[];
+      resend?: boolean;
+    }) => {
+      setSending(true);
+      setSendNotice('');
+      setSendError('');
+      try {
+        const res = await apiFetch<{ status: string; to: string; outboxId: string }>(
+          auth,
+          '/api/admin/site-audit/send',
+          {
+            to: opts.to.trim(),
+            subject: opts.subject,
+            body: opts.body,
+            auditId: opts.auditId || undefined,
+            companyName: opts.companyName,
+            url: opts.url,
+            score: opts.score,
+            grade: opts.grade,
+            topGaps: opts.topGaps,
+            resend: opts.resend === true,
+          }
+        );
+        setSendNotice(`Outreach email to ${res.to} processed (status: ${res.status}). Logged in Admin → Emails.`);
+        loadSavedAudits();
+      } catch (err) {
+        setSendError(err instanceof Error ? err.message : 'Could not send outreach email.');
+      } finally {
+        setSending(false);
+      }
+    },
+    [auth, loadSavedAudits]
+  );
+
+  const sendBatchSelected = useCallback(async () => {
+    const rows = savedAudits.filter((r) => selectedIds.includes(r.id) && r.contactEmail);
+    if (!rows.length) {
+      setSendError('Select at least one saved audit that has a contact email.');
+      return;
+    }
+    setSending(true);
+    setSendNotice('');
+    setSendError('');
+    try {
+      const res = await apiFetch<{ sent: number; queued: number; skipped: number; total: number }>(
+        auth,
+        '/api/admin/site-audit/send',
+        {
+          batch: rows.slice(0, 10).map((r) => ({
+            auditId: r.id,
+            to: r.contactEmail,
+            companyName: r.companyName,
+            url: r.url,
+            score: r.score,
+            grade: r.grade,
+            topGaps: r.topGaps,
+          })),
+        }
+      );
+      setSendNotice(
+        `Batch complete (${res.total} processed): ${res.sent} sent, ${res.queued} queued, ${res.skipped} skipped (already sent or suppressed).`
+      );
+      setSelectedIds([]);
+      loadSavedAudits();
+    } catch (err) {
+      setSendError(err instanceof Error ? err.message : 'Batch send failed.');
+    } finally {
+      setSending(false);
+    }
+  }, [auth, savedAudits, selectedIds, loadSavedAudits]);
+
+  const readyToBatch = useMemo(
+    () => savedAudits.filter((r) => r.contactEmail && !r.lastOutreachSentAt),
+    [savedAudits]
+  );
 
   const filteredChecks = useMemo(() => {
     if (!report) return [];
@@ -343,10 +460,37 @@ export default function AdminSiteAuditPage() {
           </p>
         </div>
         {report && (
-          <Button variant="outline" onClick={() => window.print()} className="gap-2 print:hidden">
-            <Printer className="h-4 w-4" />
-            Print / Save 1-Page PDF
-          </Button>
+          <div className="flex flex-wrap gap-2 print:hidden">
+            {report.mode === 'live' && sendTo && (
+              <Button
+                disabled={sending}
+                onClick={() =>
+                  void sendOutreachSingle({
+                    to: sendTo,
+                    subject: report.deliverables.outreachSubject,
+                    body: report.deliverables.outreachBody,
+                    auditId: report.auditId,
+                    companyName: report.companyName,
+                    url: report.url,
+                    score: report.score,
+                    grade: report.grade,
+                  })
+                }
+                className="gap-2 bg-teal-700 hover:bg-teal-800"
+              >
+                <Zap className="h-4 w-4" />
+                {sending ? 'Sending…' : `1-Click Send (${sendTo})`}
+              </Button>
+            )}
+            <Button variant="secondary" onClick={() => setTab('outreach')} className="gap-2">
+              <Mail className="h-4 w-4" />
+              Review &amp; Send Email
+            </Button>
+            <Button variant="outline" onClick={() => window.print()} className="gap-2">
+              <Printer className="h-4 w-4" />
+              Print / Save PDF
+            </Button>
+          </div>
         )}
       </div>
 
@@ -448,6 +592,20 @@ export default function AdminSiteAuditPage() {
       {/* Workspace Tabs */}
       {report && (
         <>
+          {sendNotice && (
+            <p role="status" className="text-sm font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-4 py-2.5 flex items-center justify-between gap-2 print:hidden">
+              <span>{sendNotice}</span>
+              <Link href="/dashboard/admin/emails" className="underline text-xs font-bold shrink-0">
+                Open Admin → Emails
+              </Link>
+            </p>
+          )}
+          {sendError && (
+            <p role="alert" className="text-sm font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-4 py-2.5 print:hidden">
+              {sendError}
+            </p>
+          )}
+
           <div className="flex flex-wrap gap-2 print:hidden" role="tablist" aria-label="Site audit views">
             <Button
               type="button"
@@ -457,6 +615,17 @@ export default function AdminSiteAuditPage() {
               onClick={() => setTab('scorecard')}
             >
               Scorecard &amp; Findings ({report.score}/100)
+            </Button>
+            <Button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'outreach'}
+              variant={tab === 'outreach' ? 'default' : 'outline'}
+              onClick={() => setTab('outreach')}
+              className="gap-1.5"
+            >
+              <Send className="h-4 w-4" />
+              Send Outreach
             </Button>
             <Button
               type="button"
@@ -671,6 +840,123 @@ export default function AdminSiteAuditPage() {
             </div>
           )}
 
+          {tab === 'outreach' && (
+            <Card className="bg-white">
+              <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">
+                <div>
+                  <CardTitle className="text-lg">Send Scorecard Outreach — {report.companyName}</CardTitle>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Sends via your Wont Stop Moving outbox (Zoho/SES) with automatic suppression checks, duplicate-send protection, and one-click unsubscribe.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  disabled={sending || !sendTo.trim()}
+                  onClick={() =>
+                    void sendOutreachSingle({
+                      to: sendTo,
+                      subject: report.deliverables.outreachSubject,
+                      body: report.deliverables.outreachBody,
+                      auditId: report.auditId,
+                      companyName: report.companyName,
+                      url: report.url,
+                      score: report.score,
+                      grade: report.grade,
+                      resend: allowResend,
+                    })
+                  }
+                  className="gap-1.5 bg-teal-700 hover:bg-teal-800"
+                >
+                  <Zap className="h-4 w-4" />
+                  {sending ? 'Sending…' : 'Auto-Send Default Email'}
+                </Button>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <form
+                  className="space-y-4"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!sendTo.trim()) {
+                      setSendError('Enter the prospect’s email address first.');
+                      return;
+                    }
+                    void sendOutreachSingle({
+                      to: sendTo,
+                      subject: sendSubject,
+                      body: sendBody,
+                      auditId: report.auditId,
+                      companyName: report.companyName,
+                      url: report.url,
+                      score: report.score,
+                      grade: report.grade,
+                      resend: allowResend,
+                    });
+                  }}
+                >
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    <label className="block space-y-1 text-xs font-semibold">
+                      <span>Recipient Email {report.contactEmail ? '(Auto-detected)' : '(Enter manually)'}</span>
+                      <Input
+                        type="email"
+                        required
+                        placeholder="owner@movingcompany.com"
+                        value={sendTo}
+                        onChange={(e) => setSendTo(e.target.value)}
+                      />
+                    </label>
+                    <label className="block space-y-1 text-xs font-semibold">
+                      <span>Subject Line</span>
+                      <Input
+                        required
+                        value={sendSubject}
+                        onChange={(e) => setSendSubject(e.target.value)}
+                      />
+                    </label>
+                  </div>
+
+                  <label className="block space-y-1 text-xs font-semibold">
+                    <span>Email Body (Includes your live $149 &amp; $499 Stripe Payment Links; one-click unsubscribe is appended automatically)</span>
+                    <Textarea
+                      rows={13}
+                      required
+                      value={sendBody}
+                      onChange={(e) => setSendBody(e.target.value)}
+                      className="font-mono text-xs leading-relaxed"
+                    />
+                  </label>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t">
+                    <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={allowResend}
+                        onChange={(e) => setAllowResend(e.target.checked)}
+                      />
+                      <span>Allow resending if this address was already emailed before</span>
+                    </label>
+                    <div className="flex gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setSendSubject(report.deliverables.outreachSubject);
+                          setSendBody(report.deliverables.outreachBody);
+                        }}
+                      >
+                        Reset to Default
+                      </Button>
+                      <Button type="submit" disabled={sending} className="gap-1.5">
+                        <Send className="h-4 w-4" />
+                        {sending ? 'Sending…' : 'Review & Send Email'}
+                      </Button>
+                    </div>
+                  </div>
+                </form>
+              </CardContent>
+            </Card>
+          )}
+
           {tab === 'deliverables' && (
             <Card className="bg-white">
               <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">
@@ -716,59 +1002,163 @@ export default function AdminSiteAuditPage() {
 
           {tab === 'saved' && (
             <Card className="bg-white">
-              <CardHeader>
-                <CardTitle className="text-lg">Saved Moving Website Audits (Lowest Score First)</CardTitle>
-                <p className="text-xs text-muted-foreground">
-                  Every live scan from Site Audit or Mover Registry is saved in Firestore so you can prioritize the weakest sites first.
-                </p>
+              <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">
+                <div>
+                  <CardTitle className="text-lg">Saved Moving Website Audits (Lowest Score First)</CardTitle>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Use <strong>1-Click Send</strong> or check up to 10 ready prospects and click <strong>Auto-Submit Selected</strong>—or click <strong>Review</strong> to edit before sending.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={readyToBatch.length === 0}
+                    onClick={() =>
+                      setSelectedIds(
+                        selectedIds.length === Math.min(readyToBatch.length, 10)
+                          ? []
+                          : readyToBatch.slice(0, 10).map((r) => r.id)
+                      )
+                    }
+                  >
+                    {selectedIds.length > 0 ? 'Clear Selection' : `Select Ready (${Math.min(readyToBatch.length, 10)})`}
+                  </Button>
+                  <Button
+                    size="sm"
+                    disabled={sending || selectedIds.length === 0}
+                    onClick={() => void sendBatchSelected()}
+                    className="gap-1.5 bg-teal-700 hover:bg-teal-800"
+                  >
+                    <Zap className="h-3.5 w-3.5" />
+                    {sending ? 'Sending…' : `Auto-Submit Selected (${selectedIds.length})`}
+                  </Button>
+                </div>
               </CardHeader>
               <CardContent className="p-0 overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b text-left text-muted-foreground">
+                      <th className="p-3 w-8"></th>
                       <th className="p-3 font-medium">Company</th>
                       <th className="p-3 font-medium">Score</th>
-                      <th className="p-3 font-medium">USDOT</th>
-                      <th className="p-3 font-medium">Top Gaps</th>
-                      <th className="p-3 font-medium"></th>
+                      <th className="p-3 font-medium">Contact Email</th>
+                      <th className="p-3 font-medium">Outreach</th>
+                      <th className="p-3 font-medium text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {savedAudits.map((row) => (
-                      <tr key={row.id} className="border-b last:border-0 hover:bg-slate-50">
-                        <td className="p-3">
-                          <p className="font-bold text-primary">{row.companyName}</p>
-                          <p className="text-xs text-muted-foreground">
-                            {row.city} · {row.url.replace(/^https?:\/\//, '')}
-                          </p>
-                        </td>
-                        <td className="p-3">
-                          <Badge className={gradeBadgeClass(row.grade)}>
-                            {row.score}/100 ({row.grade})
-                          </Badge>
-                        </td>
-                        <td className="p-3 text-xs">{row.dot ? `DOT ${row.dot}` : row.usdot}</td>
-                        <td className="p-3 text-xs text-muted-foreground max-w-xs">
-                          {row.topGaps.join(' · ') || 'None'}
-                        </td>
-                        <td className="p-3 text-right">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={loading}
-                            onClick={() => {
-                              setUrlInput(row.url);
-                              void runAudit({ url: row.url, dot: row.dot || undefined, companyName: row.companyName });
-                            }}
-                          >
-                            Re-Audit
-                          </Button>
-                        </td>
-                      </tr>
-                    ))}
+                    {savedAudits.map((row) => {
+                      const canBatch = Boolean(row.contactEmail && !row.lastOutreachSentAt);
+                      const checked = selectedIds.includes(row.id);
+                      return (
+                        <tr key={row.id} className="border-b last:border-0 hover:bg-slate-50">
+                          <td className="p-3">
+                            <input
+                              type="checkbox"
+                              disabled={!canBatch}
+                              checked={checked}
+                              aria-label={`Select ${row.companyName}`}
+                              onChange={(e) =>
+                                setSelectedIds((prev) =>
+                                  e.target.checked
+                                    ? [...prev, row.id].slice(0, 10)
+                                    : prev.filter((id) => id !== row.id)
+                                )
+                              }
+                            />
+                          </td>
+                          <td className="p-3">
+                            <p className="font-bold text-primary">{row.companyName}</p>
+                            <p className="text-xs text-muted-foreground">
+                              {row.city} · {row.url.replace(/^https?:\/\//, '')}
+                              {row.dot ? ` · DOT ${row.dot}` : ''}
+                            </p>
+                          </td>
+                          <td className="p-3">
+                            <Badge className={gradeBadgeClass(row.grade)}>
+                              {row.score}/100 ({row.grade})
+                            </Badge>
+                          </td>
+                          <td className="p-3 text-xs">
+                            {row.contactEmail || <span className="text-muted-foreground">Not detected</span>}
+                          </td>
+                          <td className="p-3 text-xs">
+                            {row.lastOutreachSentAt ? (
+                              <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100">
+                                {row.lastOutreachStatus || 'Sent'} ✓
+                              </Badge>
+                            ) : row.contactEmail ? (
+                              <Badge variant="outline">Ready</Badge>
+                            ) : (
+                              <span className="text-muted-foreground">Needs email</span>
+                            )}
+                          </td>
+                          <td className="p-3 text-right">
+                            <div className="flex justify-end gap-1.5">
+                              {row.contactEmail && !row.lastOutreachSentAt && (
+                                <Button
+                                  size="sm"
+                                  disabled={sending}
+                                  className="h-7 text-xs bg-teal-700 hover:bg-teal-800"
+                                  onClick={() =>
+                                    void sendOutreachSingle({
+                                      auditId: row.id,
+                                      to: row.contactEmail!,
+                                      companyName: row.companyName,
+                                      url: row.url,
+                                      score: row.score,
+                                      grade: row.grade,
+                                      topGaps: row.topGaps,
+                                    })
+                                  }
+                                >
+                                  1-Click Send
+                                </Button>
+                              )}
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                className="h-7 text-xs"
+                                disabled={loading}
+                                onClick={async () => {
+                                  setUrlInput(row.url);
+                                  await runAudit({
+                                    url: row.url,
+                                    dot: row.dot || undefined,
+                                    companyName: row.companyName,
+                                    email: row.contactEmail || undefined,
+                                  });
+                                  setTab('outreach');
+                                }}
+                              >
+                                Review
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-7 text-xs"
+                                disabled={loading}
+                                onClick={() => {
+                                  setUrlInput(row.url);
+                                  void runAudit({
+                                    url: row.url,
+                                    dot: row.dot || undefined,
+                                    companyName: row.companyName,
+                                    email: row.contactEmail || undefined,
+                                  });
+                                }}
+                              >
+                                Re-Audit
+                              </Button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
                     {savedAudits.length === 0 && (
                       <tr>
-                        <td colSpan={5} className="p-6 text-center text-muted-foreground">
+                        <td colSpan={6} className="p-6 text-center text-muted-foreground">
                           No live website audits saved yet. Scan any mover URL above or click &ldquo;Audit&rdquo; in Mover Registry.
                         </td>
                       </tr>

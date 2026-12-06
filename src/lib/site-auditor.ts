@@ -43,6 +43,8 @@ export interface AuditDeliverables {
   llmsTxt: string;
   jsonLd: string;
   robotsTxt: string;
+  outreachSubject: string;
+  outreachBody: string;
   outreachDraft: string;
   siteConfig: MoverSiteConfig;
 }
@@ -56,6 +58,7 @@ export interface SiteAuditReport {
   companyName: string;
   city: string;
   phone: string;
+  contactEmail: string | null;
   usdot: string;
   ttfbMs: number;
   htmlKb: number;
@@ -271,11 +274,26 @@ interface ExtractedMeta {
   h1s: string[];
   plainText: string;
   phone: string;
+  contactEmail: string | null;
   usdot: string | null;
   hourlyRate: number;
   companyName: string;
   city: string;
   hostname: string;
+}
+
+const IGNORED_EMAIL_RE = /(example\.com|sentry\.io|wixpress\.com|wordpress\.org|googleapis\.com|cloudflare\.com|noreply@|no-reply@|donotreply@|\.png$|\.jpg$|\.webp$)/i;
+
+function extractContactEmail(html: string, plainText: string): string | null {
+  const mailtoMatch = html.match(/href=["']mailto:([^"'?&\s]+@[^"'?&\s]+)["']/i);
+  if (mailtoMatch && !IGNORED_EMAIL_RE.test(mailtoMatch[1])) {
+    return mailtoMatch[1].trim().toLowerCase();
+  }
+  const textMatches = plainText.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g) || [];
+  for (const candidate of textMatches) {
+    if (!IGNORED_EMAIL_RE.test(candidate)) return candidate.trim().toLowerCase();
+  }
+  return null;
 }
 
 function extractMeta(html: string, finalUrl: string): ExtractedMeta {
@@ -292,6 +310,7 @@ function extractMeta(html: string, finalUrl: string): ExtractedMeta {
 
   const phoneMatch = html.match(/href=["']tel:([^"']+)["']/i) || plainText.match(/(\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4})/);
   const phone = phoneMatch ? phoneMatch[1].replace(/^\+1/, '').replace(/^-+/, '').trim() : '(555) 234-5678';
+  const contactEmail = extractContactEmail(html, plainText);
 
   const usdotMatch = plainText.match(/\b(?:US\s*DOT|USDOT|DOT)\s*#?:?\s*(\d{5,8})\b/i);
   const mcMatch = plainText.match(/\b(?:MC|ICC)\s*#?:?\s*(\d{5,8})\b/i);
@@ -324,6 +343,7 @@ function extractMeta(html: string, finalUrl: string): ExtractedMeta {
     h1s,
     plainText,
     phone,
+    contactEmail,
     usdot: usdotMatch ? `USDOT #${usdotMatch[1]}${mcMatch ? ` • MC #${mcMatch[1]}` : ''}` : null,
     hourlyRate,
     companyName,
@@ -631,11 +651,8 @@ Sitemap: ${cleanOrigin}/sitemap.xml
       ? top3.map((c, i) => `${i + 1}. ${c.title} — ${c.detail}`).join('\n')
       : 'Your site already passes core checks! Next opportunity: local city-route SEO pages and monthly monitoring.';
 
-  const outreachDraft = `DRAFT ONLY — REVIEW & APPROVE BEFORE SENDING
-==================================================
-Subject: Quick website scorecard for ${companyName} (${score}/100) + 3 fast booking fixes
-
-Hi ${companyName} team,
+  const outreachSubject = `Quick website scorecard for ${companyName} (${score}/100) + 3 fast booking fixes`;
+  const outreachBody = `Hi ${companyName} team,
 
 I run Wont Stop Moving (wontstopmoving.com) and just ran a quick 21-point web & AI-search check on ${cleanOrigin}. Your site scored ${score}/100 (Grade ${grade}).
 
@@ -656,6 +673,12 @@ Want me to send the free scorecard + preview link?
 Best,
 Jonathan
 wontstopmoving.com/audit`;
+
+  const outreachDraft = `DRAFT ONLY — REVIEW & APPROVE BEFORE SENDING
+==================================================
+Subject: ${outreachSubject}
+
+${outreachBody}`;
 
   let host = 'localmovers.com';
   try {
@@ -683,6 +706,8 @@ wontstopmoving.com/audit`;
     llmsTxt,
     jsonLd: `<script type="application/ld+json">\n${JSON.stringify(jsonLdObj, null, 2)}\n</script>`,
     robotsTxt,
+    outreachSubject,
+    outreachBody,
     outreachDraft,
     siteConfig,
   };
@@ -730,6 +755,7 @@ export async function runSiteAudit(input: { url?: string; preset?: string }): Pr
       companyName: p.companyName,
       city: p.city,
       phone: p.phone,
+      contactEmail: meta.contactEmail,
       usdot: mergedMeta.usdot || 'Not detected on page',
       ttfbMs: p.ttfbMs,
       htmlKb: Number((p.htmlBytes / 1024).toFixed(1)),
@@ -787,6 +813,7 @@ export async function runSiteAudit(input: { url?: string; preset?: string }): Pr
     companyName: meta.companyName,
     city: meta.city,
     phone: meta.phone,
+    contactEmail: meta.contactEmail,
     usdot: meta.usdot || 'Not detected on page',
     ttfbMs: homeRes.ttfbMs,
     htmlKb: Number((homeRes.bytes / 1024).toFixed(1)),
