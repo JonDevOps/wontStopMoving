@@ -244,7 +244,7 @@ function Registry() {
             <td className="p-3 font-semibold">{r.units}</td><td className="p-3">{r.drivers}</td><td className="p-3">{r.miles ? r.miles.toLocaleString() : '—'}</td><td className="p-3">{r.years || '—'}</td>
             <td className="p-3 text-xs whitespace-nowrap">{r.interstate ? 'Interstate' : 'In-state'}{r.hhgAuth ? ' · HHG' : ''}{r.mc ? <><br />{r.mc}</> : ''}</td>
             <td className="p-3">{r.partnerScore !== undefined && <p className="text-xs mb-1" title={(r.partnerReasons || []).join(', ')}><b className="text-primary">Fit {r.partnerScore}/100</b>{r.partnerFit && <span className={`ml-1 px-2 py-0.5 rounded-full font-semibold ${FIT_STYLE[r.partnerFit]}`}>{FIT_LABEL[r.partnerFit]}</span>}</p>}{r.kind ? <span className={`text-xs px-2 py-0.5 rounded-full font-semibold ${KIND_STYLE[r.kind]}`}>{KIND_LABEL[r.kind]}</span> : <span className="text-xs text-muted-foreground">—</span>}{r.cats ? <span className="flex flex-wrap gap-1 mt-1">{categoriesOf(r.cats).map(k => <span key={k} className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">{CATEGORY_LABEL[k]}</span>)}{r.otherCargo && <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">{r.otherCargo.toLowerCase()}</span>}</span> : null}{r.sosActive === true && <Badge variant="outline" className="ml-1 text-[10px]">State: active</Badge>}{r.sosActive === false && <Badge variant="outline" className="ml-1 text-[10px] text-red-700">State: inactive</Badge>}</td>
-            <td className="p-3">{r.competitorId ? <Badge className="text-[10px]">Tracked</Badge> : <Button size="sm" variant="outline" className="h-7 text-xs" disabled={!!busy} onClick={async e => { e.stopPropagation(); setBusy(`track-${r.dot}`); try { await apiFetch(auth, `/api/admin/registry/${r.dot}?state=${r.state}`, { action: 'track', tier: 'challenger' }); toast({ title: `${nice(r.dba || r.name)} added to competitors` }); void load(); } catch (err) { toast({ variant: 'destructive', title: 'That didn’t work', description: err instanceof Error ? err.message : '' }); } finally { setBusy(''); } }}>{busy === `track-${r.dot}` ? '…' : 'Track'}</Button>}</td>
+            <td className="p-3"><div className="flex items-center gap-1.5">{r.site && <Button asChild size="sm" variant="secondary" className="h-7 text-xs" onClick={e => e.stopPropagation()}><Link href={`/dashboard/admin/site-audit?url=${encodeURIComponent(r.site)}&dot=${encodeURIComponent(r.dot)}&name=${encodeURIComponent(nice(r.dba || r.name))}`}>Audit</Link></Button>}{r.competitorId ? <Badge className="text-[10px]">Tracked</Badge> : <Button size="sm" variant="outline" className="h-7 text-xs" disabled={!!busy} onClick={async e => { e.stopPropagation(); setBusy(`track-${r.dot}`); try { await apiFetch(auth, `/api/admin/registry/${r.dot}?state=${r.state}`, { action: 'track', tier: 'challenger' }); toast({ title: `${nice(r.dba || r.name)} added to competitors` }); void load(); } catch (err) { toast({ variant: 'destructive', title: 'That didn’t work', description: err instanceof Error ? err.message : '' }); } finally { setBusy(''); } }}>{busy === `track-${r.dot}` ? '…' : 'Track'}</Button>}</div></td>
           </tr>)}
           {data && !data.rows.length && <tr><td colSpan={9} className="p-6 text-center text-muted-foreground">No companies match{f.q ? ' in this area' : ''}. Try a wider area or fewer filters.</td></tr>}
           {!!data?.elsewhere?.length && <tr><td colSpan={9} className="p-4 bg-amber-50 text-sm"><p className="font-semibold mb-2">Registered outside this area (a company’s DOT record uses its head office address):</p>
@@ -366,6 +366,13 @@ function CompanyPanel({ dot, state, onClose, onChanged }: { dot: string; state: 
             <Button size="sm" disabled={!!busy} onClick={() => act('track', { tier: 'challenger' }, 'Added to your main list')}>Track (main list)</Button>
             <Button size="sm" variant="outline" disabled={!!busy} onClick={() => act('track', { tier: 'legend' }, 'Added to legends')}>Track as legend</Button>
           </>}
+          {(m.site || d.web?.site) && (
+            <Button asChild size="sm" variant="secondary">
+              <Link href={`/dashboard/admin/site-audit?url=${encodeURIComponent((m.site || d.web?.site)!)}&dot=${encodeURIComponent(m.dot)}&name=${encodeURIComponent(nice(m.dba || m.name))}`}>
+                Audit Website
+              </Link>
+            </Button>
+          )}
           <Button size="sm" variant="outline" onClick={() => setResearch(true)}>Research for agent network</Button>
         </div>
 

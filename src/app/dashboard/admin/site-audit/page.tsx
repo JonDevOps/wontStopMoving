@@ -20,9 +20,24 @@ import { useAuth } from '@/firebase';
 import { apiFetch } from '@/lib/api-client';
 import type { AuditDeliverables, MoverSiteConfig, SiteAuditReport } from '@/lib/site-auditor';
 
-type WorkspaceTab = 'scorecard' | 'deliverables' | 'preview';
+type WorkspaceTab = 'scorecard' | 'deliverables' | 'preview' | 'saved';
 type DeliverableKey = keyof AuditDeliverables;
 type FindingFilter = 'all' | 'fail' | 'pass';
+
+interface SavedSiteAudit {
+  id: string;
+  url: string;
+  companyName: string;
+  city: string;
+  dot: string | null;
+  usdot: string;
+  score: number;
+  grade: SiteAuditReport['grade'];
+  failedCount: number;
+  topGaps: string[];
+  ttfbMs: number;
+  auditedAt: string;
+}
 
 interface TrackedCompetitorLite {
   id: string;
@@ -218,26 +233,47 @@ export default function AdminSiteAuditPage() {
   const [visitors, setVisitors] = useState(400);
   const [avgMove, setAvgMove] = useState(1200);
   const [competitors, setCompetitors] = useState<TrackedCompetitorLite[]>([]);
+  const [savedAudits, setSavedAudits] = useState<SavedSiteAudit[]>([]);
+
+  const loadSavedAudits = useCallback(() => {
+    void apiFetch<{ audits?: SavedSiteAudit[] }>(auth, '/api/admin/site-audit')
+      .then((d) => setSavedAudits(d.audits || []))
+      .catch(() => {
+        // Ignore transient history read issues
+      });
+  }, [auth]);
 
   const runAudit = useCallback(
-    async (payload: { url?: string; preset?: string }) => {
+    async (payload: { url?: string; preset?: string; dot?: string; companyName?: string }) => {
       setLoading(true);
       setError('');
       try {
         const res = await apiFetch<SiteAuditReport>(auth, '/api/admin/site-audit', payload);
         setReport(res);
+        setTab('scorecard');
+        if (res.mode === 'live') loadSavedAudits();
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Site audit failed.');
       } finally {
         setLoading(false);
       }
     },
-    [auth]
+    [auth, loadSavedAudits]
   );
 
-  // Load initial demo preset + pull tracked competitors with websites for 1-click auditing
+  // Auto-audit query params (?url=...&dot=...&name=...) from FMCSA Registry, otherwise load demo preset
   useEffect(() => {
-    void runAudit({ preset: 'poor' });
+    const params = new URLSearchParams(window.location.search);
+    const initialUrl = params.get('url');
+    const initialDot = params.get('dot') || undefined;
+    const initialName = params.get('name') || undefined;
+    if (initialUrl) {
+      setUrlInput(initialUrl);
+      void runAudit({ url: initialUrl, dot: initialDot, companyName: initialName });
+    } else {
+      void runAudit({ preset: 'poor' });
+    }
+    loadSavedAudits();
     void apiFetch<{ competitors?: TrackedCompetitorLite[] }>(auth, '/api/admin/competitors')
       .then((d) => {
         const withSites = (d.competitors || []).filter((c) => c.website && /^https?:\/\//i.test(c.website));
@@ -246,7 +282,7 @@ export default function AdminSiteAuditPage() {
       .catch(() => {
         // Optional helper list; ignore if unavailable
       });
-  }, [auth, runAudit]);
+  }, [auth, runAudit, loadSavedAudits]);
 
   const filteredChecks = useMemo(() => {
     if (!report) return [];
@@ -441,6 +477,15 @@ export default function AdminSiteAuditPage() {
             >
               <Sparkles className="h-4 w-4" />
               $499 Upgraded Site Preview
+            </Button>
+            <Button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'saved'}
+              variant={tab === 'saved' ? 'default' : 'outline'}
+              onClick={() => setTab('saved')}
+            >
+              Saved Audits ({savedAudits.length})
             </Button>
           </div>
 
@@ -668,6 +713,71 @@ export default function AdminSiteAuditPage() {
           )}
 
           {tab === 'preview' && <TemplateUpgradePreview config={report.deliverables.siteConfig} />}
+
+          {tab === 'saved' && (
+            <Card className="bg-white">
+              <CardHeader>
+                <CardTitle className="text-lg">Saved Moving Website Audits (Lowest Score First)</CardTitle>
+                <p className="text-xs text-muted-foreground">
+                  Every live scan from Site Audit or Mover Registry is saved in Firestore so you can prioritize the weakest sites first.
+                </p>
+              </CardHeader>
+              <CardContent className="p-0 overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b text-left text-muted-foreground">
+                      <th className="p-3 font-medium">Company</th>
+                      <th className="p-3 font-medium">Score</th>
+                      <th className="p-3 font-medium">USDOT</th>
+                      <th className="p-3 font-medium">Top Gaps</th>
+                      <th className="p-3 font-medium"></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {savedAudits.map((row) => (
+                      <tr key={row.id} className="border-b last:border-0 hover:bg-slate-50">
+                        <td className="p-3">
+                          <p className="font-bold text-primary">{row.companyName}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {row.city} · {row.url.replace(/^https?:\/\//, '')}
+                          </p>
+                        </td>
+                        <td className="p-3">
+                          <Badge className={gradeBadgeClass(row.grade)}>
+                            {row.score}/100 ({row.grade})
+                          </Badge>
+                        </td>
+                        <td className="p-3 text-xs">{row.dot ? `DOT ${row.dot}` : row.usdot}</td>
+                        <td className="p-3 text-xs text-muted-foreground max-w-xs">
+                          {row.topGaps.join(' · ') || 'None'}
+                        </td>
+                        <td className="p-3 text-right">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={loading}
+                            onClick={() => {
+                              setUrlInput(row.url);
+                              void runAudit({ url: row.url, dot: row.dot || undefined, companyName: row.companyName });
+                            }}
+                          >
+                            Re-Audit
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                    {savedAudits.length === 0 && (
+                      <tr>
+                        <td colSpan={5} className="p-6 text-center text-muted-foreground">
+                          No live website audits saved yet. Scan any mover URL above or click &ldquo;Audit&rdquo; in Mover Registry.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </CardContent>
+            </Card>
+          )}
         </>
       )}
     </div>

@@ -457,3 +457,22 @@ test('cancelling the card-paid crew does not prevent payout to a separate gift-p
   assert.equal((await jobs.payoutCompletedJob(items[0].jobId)).payoutStatus,'paid');
   assert.equal([...stripe.transfersMade.values()][0].params.amount,8500);
 });
+
+test('city reports: closed-mover counts are read once and shared across report views', async () => {
+  let reads = 0, fail = true;
+  const events = [
+    { type: 'closed', state: 'CA', city: 'SAN JOSE' }, { type: 'closed', state: 'CA', city: 'San Jose' },
+    { type: 'opened', state: 'CA', city: 'SAN JOSE' }, { type: 'closed', state: 'TX', city: 'HOUSTON' },
+  ];
+  const fakeDb = { collection: () => ({ where: () => ({ limit: () => ({ get: async () => {
+    reads++;
+    if (fail) { fail = false; throw new Error('unavailable'); }
+    return { docs: events.map(e => ({ data: () => e })) };
+  } }) }) }) };
+  const reports = load('city-reports', { './firebase-admin': { adminDb: () => fakeDb }, './registry-store': { loadNational: async () => ({ rows: [] }) }, '@/lib/registry': { REGISTRY_AREAS: [], yearsInBusiness: () => 0 }, '@/lib/agents': { REGION_BY_CODE: new Map() }, '@/lib/pricing': { MOVE_PRICING: {} } });
+  await assert.rejects(() => reports.closedCounts('2026-01-01'), /unavailable/);
+  const first = await reports.closedCounts('2026-01-01');
+  assert.equal(first.get('CA|san-jose'), 2); assert.equal(first.get('TX|houston'), 1); assert.equal(first.get('CA|oakland'), undefined);
+  await reports.closedCounts('2026-01-01'); await reports.closedCounts('2026-01-01');
+  assert.equal(reads, 2); // the failed read wasn't cached; after that, one read serves every view
+});
