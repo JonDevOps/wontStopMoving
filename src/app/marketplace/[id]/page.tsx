@@ -2,7 +2,7 @@
 
 import { PublicLayout } from "@/components/layout/public-layout";
 import { useFirestore } from "@/firebase";
-import { doc, getDoc, collection, getDocs, query, orderBy } from "firebase/firestore";
+import { collection, getDocs, query, orderBy } from "firebase/firestore";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
@@ -16,8 +16,8 @@ interface ProviderProfile {
   businessName: string;
   bio: string;
   services: string[];
-  location?: { lat: number; lng: number };
-  onboarding?: { insuranceUploaded: boolean };
+  hasServiceArea?: boolean;
+  insuranceUploaded?: boolean;
   status: string;
   hourlyRate?: number;
   minimumHours?: number;
@@ -36,26 +36,21 @@ export default function ProviderProfilePage() {
     const fetchProvider = async () => {
       if (!firestore) return;
       try {
-        const docRef = doc(firestore, "providers", id);
-        const docSnap = await getDoc(docRef);
-        if (docSnap.exists()) {
-          const data = docSnap.data() as ProviderProfile;
-          if (data.status === "approved" || data.status === "pending") {
-             // Fetch reviews
-             const reviewsRef = collection(firestore, "providers", id, "reviews");
-             const reviewsQuery = query(reviewsRef, orderBy("createdAt", "desc"));
-             const reviewsSnap = await getDocs(reviewsQuery);
-             
-             let totalRating = 0;
-             const reviewsData = reviewsSnap.docs.map(d => {
-                const r = d.data();
-                totalRating += r.rating || 0;
-                return { id: d.id, ...r };
-             });
-             
-             const averageRating = reviewsData.length > 0 ? Number((totalRating / reviewsData.length).toFixed(1)) : 0;
-             setProvider({ ...data, id: docSnap.id, reviews: reviewsData, averageRating });
-          }
+        // Public fields only, from the server: provider documents themselves are private.
+        const res = await fetch(`/api/public/providers/${encodeURIComponent(id)}`, { cache: "no-store" });
+        if (res.ok) {
+          const data = (await res.json()) as ProviderProfile;
+          // Reviews stay publicly readable in Firestore.
+          const reviewsRef = collection(firestore, "providers", id, "reviews");
+          const reviewsSnap = await getDocs(query(reviewsRef, orderBy("createdAt", "desc")));
+          let totalRating = 0;
+          const reviewsData = reviewsSnap.docs.map(d => {
+            const r = d.data();
+            totalRating += r.rating || 0;
+            return { id: d.id, ...r };
+          });
+          const averageRating = reviewsData.length > 0 ? Number((totalRating / reviewsData.length).toFixed(1)) : 0;
+          setProvider({ ...data, reviews: reviewsData, averageRating });
         }
       } catch (err) {
         console.error("Error fetching provider", err);
@@ -124,7 +119,7 @@ export default function ProviderProfilePage() {
                       <Star className="w-4 h-4 fill-current" />
                       {provider.averageRating && provider.averageRating > 0 ? `${provider.averageRating} (${provider.reviews?.length} Reviews)` : "New Provider"}
                     </span>
-                    {provider.location && (
+                    {provider.hasServiceArea && (
                       <span className="flex items-center gap-1 border-l pl-4 border-slate-200">
                         <MapPin className="w-4 h-4" />
                         Operating Region Set
@@ -155,7 +150,7 @@ export default function ProviderProfilePage() {
                     <span className="font-bold text-sm">Background Checked</span>
                   </div>
                 )}
-                {provider.onboarding?.insuranceUploaded && (
+                {provider.insuranceUploaded && (
                   <div className="flex items-center gap-2 text-green-700 bg-green-50 px-4 py-2 rounded-lg border border-green-200 w-fit">
                     <ShieldCheck className="w-5 h-5 shrink-0" />
                     <span className="font-bold text-sm">Verified Insured</span>

@@ -347,3 +347,52 @@ test('account numbers are set server-side only: users cannot add or change their
   await assertFails(setDoc(doc(as('acct-new'), 'users/acct-new'), { role: 'provider', name: 'New', accountNumber: 'WSM-22222' }));
   await assertFails(getDoc(doc(as('acct-owner'), 'accountNumbers/WSM-11111')));
 });
+
+test('provider documents are private: only the owner and admins can read them (GHSA-7gq9-43jp-23cm)', async () => {
+  await env.withSecurityRulesDisabled(ctx => setDoc(doc(ctx.firestore(), 'providers/pend'), { status: 'pending', email: 'p@example.com', phone: '4155550100', address: '1 Main St', location: { lat: 37.7, lng: -122.4 } }));
+  for (const id of ['prov', 'pend']) {
+    await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), `providers/${id}`)));
+    await assertFails(getDoc(doc(as('cust'), `providers/${id}`)));
+  }
+  await assertFails(getDocs(collection(env.unauthenticatedContext().firestore(), 'providers')));
+  await assertFails(getDocs(collection(as('cust'), 'providers')));
+  await assertSucceeds(getDoc(doc(as('prov'), 'providers/prov')));
+  await assertSucceeds(getDoc(doc(as('boss'), 'providers/pend')));
+  await assertSucceeds(getDocs(collection(as('boss'), 'providers')));
+  // Reviews stay public.
+  await assertSucceeds(getDocs(collection(env.unauthenticatedContext().firestore(), 'providers/prov/reviews')));
+});
+
+test('providers cannot grant themselves featured, verified or employee status (GHSA-7gq9-43jp-23cm)', async () => {
+  const base = { status: 'pending', rating: 0, reviewCount: 0, isEmployee: false, services: [] };
+  for (const extra of [{ featured: true }, { featured: false }, { verified: true }, { topRated: true }, { jobsCompleted: 99 }, { isEmployee: true }]) {
+    await assertFails(setDoc(doc(as('np'), 'providers/np'), { ...base, ...extra }), JSON.stringify(extra));
+  }
+  await assertSucceeds(setDoc(doc(as('np'), 'providers/np'), base));
+  for (const change of [{ featured: true }, { isEmployee: true }, { verified: true }, { topRated: true }, { jobsCompleted: 5 }]) {
+    await assertFails(updateDoc(doc(as('np'), 'providers/np'), change), JSON.stringify(change));
+  }
+  await assertSucceeds(updateDoc(doc(as('boss'), 'providers/np'), { featured: true }));
+});
+
+test('employee applicants cannot set their own status or admin fields (GHSA-7gq9-43jp-23cm)', async () => {
+  const ack = { accepted: true, version: '2026-11-08', acceptedBy: 'cand', acceptedAt: serverTimestamp() };
+  await assertFails(setDoc(doc(as('cand'), 'employees/cand'), { id: 'cand', status: 'training', applicationAcknowledgment: ack }));
+  await assertFails(setDoc(doc(as('cand'), 'employees/cand'), { id: 'cand', status: 'applicant', assignedJobIds: ['j1'], applicationAcknowledgment: ack }));
+  await assertFails(setDoc(doc(as('cand'), 'employees/cand'), { id: 'cand', status: 'applicant', region: 'CA', applicationAcknowledgment: ack }));
+  // The real careers sign-up payload still works.
+  await assertSucceeds(setDoc(doc(as('cand'), 'employees/cand'), { id: 'cand', userId: 'cand', status: 'applicant', onboardingStep: 2, applicationAcknowledgment: ack, createdAt: serverTimestamp() }));
+  // The details and ID-upload steps still work.
+  await assertSucceeds(updateDoc(doc(as('cand'), 'employees/cand'), { city: 'Oakland', state: 'CA', zipCode: '94607', hasDotVehicle: false, onboardingStep: 3 }));
+  await assertSucceeds(updateDoc(doc(as('cand'), 'employees/cand'), { 'verification.idType': 'drivers_license', 'verification.selfie': 'https://firebasestorage.googleapis.com/x', onboardingStep: 4, status: 'applicant' }));
+  for (const change of [{ status: 'active' }, { status: 'training' }, { assignedJobIds: ['j1'] }, { region: 'CA' }, { statusUpdatedBy: 'boss' }]) {
+    await assertFails(updateDoc(doc(as('cand'), 'employees/cand'), change), JSON.stringify(change));
+  }
+  await assertSucceeds(updateDoc(doc(as('boss'), 'employees/cand'), { status: 'training', region: 'CA' }));
+});
+
+test('candidate applications cannot be written from browsers, signed in or not (GHSA-7gq9-43jp-23cm)', async () => {
+  await assertFails(addDoc(collection(env.unauthenticatedContext().firestore(), 'applications'), { name: 'spam', body: 'x'.repeat(1000) }));
+  await assertFails(addDoc(collection(as('cust'), 'applications'), { name: 'spam' }));
+  await assertFails(addDoc(collection(as('boss'), 'applications'), { name: 'spam' }));
+});
