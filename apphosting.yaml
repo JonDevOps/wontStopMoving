@@ -8,7 +8,16 @@ runConfig:
   # The full mover registry and map share this process with Next.js.
   memoryMiB: 768
 
+# NODE_OPTIONS (below) caps the JS heap at 384 MB so Node cleans up garbage well
+# before the 768 MiB container limit. Uncapped, Node let a day of crawler
+# traffic sit at ~86% of the container (550–630 MB in a local replay); capped
+# at 256 MB the same traffic ran at 290–360 MB with no errors. Not a leak.
+
 env:
+  # Runtime only: the build needs more heap than this.
+  - variable: NODE_OPTIONS
+    value: "--max-old-space-size=384"
+    availability: [RUNTIME]
   # Sandbox checkout, independent payouts, review refund and tip checks passed.
   - variable: NEXT_PUBLIC_MARKETPLACE_CHECKOUT_ENABLED
     value: "true"
