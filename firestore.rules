@@ -22,7 +22,8 @@ service cloud.firestore {
     //    - Fields: uid, businessName, email, phone, bio, status ('pending' | 'approved' | 'suspended'),
     //      isEmployee, services, hourlyRate, minimumHours, rating, reviewCount, location, geohash,
     //      onboarding, onboardingStep, stripeAccountId, stripeOnboardingComplete, termsAccepted
-    //    - Security: Publicly readable for marketplace discovery. Providers can only create with
+    //    - Security: Readable only by the owner and admins (the public profile and search APIs
+    //      serve an allowlist of fields). Providers can only create with
     //      `status == 'pending'` and cannot modify their own `status` on update (only admins can approve/suspend).
     //
     // 4. /quotes/{id}
@@ -94,6 +95,11 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // Fields only admins (in the browser) or the server set on an employee record.
+    function employeeServerFields() {
+      return ['region', 'assignedJobIds', 'statusUpdatedBy', 'statusUpdatedAt'];
+    }
+
     match /employees/{employeeUid} {
       allow get: if isOwner(employeeUid) || isAdmin();
       allow list: if isAdmin();
@@ -106,11 +112,14 @@ service cloud.firestore {
         request.resource.data.applicationAcknowledgment.acceptedAt == request.time
       )) && (isAdmin() || (
         isOwner(employeeUid) &&
-        (!('status' in request.resource.data) || request.resource.data.status != 'active')
+        // Applicants start as applicants; admins move them to training or active.
+        request.resource.data.get('status', 'applicant') == 'applicant' &&
+        !request.resource.data.keys().hasAny(employeeServerFields())
       ));
       allow update: if !request.resource.data.diff(resource.data).affectedKeys().hasAny(['applicationAcknowledgment']) && (isAdmin() || (
         isOwner(employeeUid) &&
-        (!('status' in request.resource.data) || request.resource.data.status == resource.data.status)
+        (!('status' in request.resource.data) || request.resource.data.status == resource.data.status) &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(employeeServerFields())
       ));
       allow delete: if isAdmin();
     }
@@ -121,18 +130,29 @@ service cloud.firestore {
         data.get('minimumHours', 2) is int && data.get('minimumHours', 2) >= 2 && data.get('minimumHours', 2) <= 24;
     }
     function providerProtectedFields() {
-      return ['status', 'stripeAccountId', 'stripeOnboardingComplete', 'rating', 'reviewCount', 'featured'];
+      return ['status', 'stripeAccountId', 'stripeOnboardingComplete', 'rating', 'reviewCount', 'featured',
+              'isEmployee', 'verified', 'topRated', 'jobsCompleted'];
+    }
+    // Marketplace flags only admins grant: never self-set, not even at sign-up.
+    function providerAdminOnlyFields() {
+      return ['featured', 'verified', 'topRated', 'jobsCompleted'];
     }
 
     match /providers/{providerUid} {
-      allow read: if true;
+      // Provider documents hold private contact, address, location and payout
+      // details. Public profiles come from GET /api/public/providers/{id}, and
+      // search from /api/public/providers-near, both with a field allowlist.
+      allow get: if isOwner(providerUid) || isAdmin();
+      allow list: if isAdmin();
       allow create: if providerPricingValid(request.resource.data) && (isAdmin() || (
         isOwner(providerUid) &&
         request.resource.data.status == 'pending' &&
         !('stripeAccountId' in request.resource.data) &&
         !('stripeOnboardingComplete' in request.resource.data) &&
         request.resource.data.get('rating', 0) == 0 &&
-        request.resource.data.get('reviewCount', 0) == 0
+        request.resource.data.get('reviewCount', 0) == 0 &&
+        request.resource.data.get('isEmployee', false) == false &&
+        !request.resource.data.keys().hasAny(providerAdminOnlyFields())
       ));
       allow update: if (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['hourlyRate', 'minimumHours']) || providerPricingValid(request.resource.data)) && (isAdmin() || (
         isOwner(providerUid) &&
@@ -155,9 +175,10 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // Candidate applications are created by the server; browsers never write them.
     match /applications/{id} {
       allow read: if isAdmin();
-      allow create: if true;
+      allow create: if false;
       allow update, delete: if isAdmin();
     }
 
