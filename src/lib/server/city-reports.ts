@@ -36,6 +36,31 @@ export async function cityIndex(): Promise<CityIndexEntry[]> {
   return [...by.values()].filter(e => e.movers >= MIN_MOVERS && e.slug).sort((a, b) => b.movers - a.movers);
 }
 
+/**
+ * Closed movers in the past year, counted by "ST|city-slug". Every report
+ * shares one read for 30 minutes; before this, each page view (and its
+ * metadata) read the whole year of registry events.
+ */
+const CLOSED_TTL = 30 * 60_000;
+let closedCache: { at: number; counts: Promise<Map<string, number>> } | null = null;
+export function closedCounts(yearAgo: string): Promise<Map<string, number>> {
+  if (closedCache && Date.now() - closedCache.at < CLOSED_TTL) return closedCache.counts;
+  const counts = adminDb().collection('registryEvents').where('day', '>=', yearAgo).limit(5000).get().then(s => {
+    const out = new Map<string, number>();
+    for (const d of s.docs) {
+      const x = d.data();
+      if (x.type !== 'closed') continue;
+      const key = `${x.state}|${slug(String(x.city || ''))}`;
+      out.set(key, (out.get(key) || 0) + 1);
+    }
+    return out;
+  });
+  // A failed read isn't cached: the next report tries again.
+  counts.catch(() => { if (closedCache?.counts === counts) closedCache = null; });
+  closedCache = { at: Date.now(), counts };
+  return counts;
+}
+
 export type CityReport = {
   state: string; stateName: string; city: string; slug: string; updated: string | null;
   movers: number; trucks: number; drivers: number; medianFleet: number; medianYears: number; established10: number;
@@ -58,7 +83,7 @@ export async function cityReport(state: string, citySlug: string): Promise<CityR
 
   const db = adminDb();
   const [closed, prices] = await Promise.all([
-    db.collection('registryEvents').where('day', '>=', yearAgo).limit(5000).get().then(s => s.docs.filter(d => d.data().type === 'closed' && d.data().state === state && slug(d.data().city || '') === citySlug).length).catch(() => 0),
+    closedCounts(yearAgo).then(m => m.get(`${state}|${citySlug}`) || 0).catch(() => 0),
     db.collection('priceIntel').where('state', '==', state).limit(500).get().then(s => s.docs.map(d => d.data()).filter(d => d.prices?.published)).catch(() => []),
   ]);
   const localPrices = prices.filter(p => slug(String(p.city || '').split(',')[0]) === citySlug);
