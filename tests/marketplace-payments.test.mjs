@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { runInThisContext } from 'node:vm';
 import ts from 'typescript';
 import * as rewardsShared from '../src/lib/rewards.ts';
+import * as discountRules from '../src/lib/discount-verification.ts';
 import * as contact from '../src/lib/business-contact.ts';
 import * as consentShared from '../src/lib/sms-consent.ts';
 import { initializeApp, deleteApp } from 'firebase-admin/app';
@@ -29,7 +30,7 @@ class HttpError extends Error { constructor(status, message) { super(message); t
 // Execute the real server modules with an in-memory Stripe boundary. No Stripe
 // HTTP calls, live keys, emails or SMS are used by these accounting tests.
 function load(file, mocks) {
-  const source = readFileSync(new URL(`../src/lib/server/${file}.ts`, import.meta.url), 'utf8');
+  const source = readFileSync(file instanceof URL ? file : new URL(`../src/lib/server/${file}.ts`, import.meta.url), 'utf8');
   const output = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   const loaded = { exports: {} };
   runInThisContext(`(function(require,module,exports){${output}\n})`)(id => id in mocks ? mocks[id] : id==='./rewards' ? rewardService() : ['../rewards','@/lib/rewards'].includes(id) ? rewardsShared : ['../business-contact','@/lib/business-contact'].includes(id) ? contact : id==='../sms-consent' ? consentShared : id==='./sms-consent' ? load('sms-consent',{'./firebase-admin':{adminDb:()=>db},'./auth':authMock}) : id.startsWith('.') || id.startsWith('@/') ? (() => { throw new Error(`Unmocked dependency ${id}`); })() : require(id), loaded, loaded.exports);
@@ -475,4 +476,66 @@ test('city reports: closed-mover counts are read once and shared across report v
   assert.equal(first.get('CA|san-jose'), 2); assert.equal(first.get('TX|houston'), 1); assert.equal(first.get('CA|oakland'), undefined);
   await reports.closedCounts('2026-01-01'); await reports.closedCounts('2026-01-01');
   assert.equal(reads, 2); // the failed read wasn't cached; after that, one read serves every view
+});
+
+
+test('quote checkout expires a stale discounted session and reuses a correctly priced replacement', async () => {
+  const uid = 'money-discount-customer';
+  const quoteId = 'money-discount-quote';
+  const ref = db.doc(`quotes/${quoteId}`);
+  await ref.set({ customerId: uid, status: 'new', paymentStatus: 'pending', checkoutSessionId: 'cs_old_discount',
+    details: { isStudent: true }, moveSize: 'studio' });
+  const sessions = new Map([['cs_old_discount', { id: 'cs_old_discount', status: 'open', payment_status: 'unpaid',
+    amount_subtotal: 9500, url: 'https://checkout.stripe.com/test-old' }]]);
+  const expired = [];
+  const released = [];
+  const stripe = { checkout: { sessions: {
+    retrieve: async id => sessions.get(id),
+    expire: async id => {
+      expired.push(id);
+      const session = { ...sessions.get(id), status: 'expired' };
+      sessions.set(id, session);
+      return session;
+    },
+    create: async params => {
+      const id = 'cs_full_price';
+      const session = { id, status: 'open', payment_status: 'unpaid', metadata: params.metadata,
+        amount_subtotal: params.line_items[0].price_data.unit_amount, url: 'https://checkout.stripe.com/test-full' };
+      sessions.set(id, session);
+      return session;
+    },
+  } } };
+  class CodedError extends HttpError {
+    constructor(status, message, code) { super(status, message); this.code = code; }
+  }
+  const { POST } = load(new URL('../src/app/api/stripe/quote-checkout/route.ts', import.meta.url), {
+    '@/lib/stripe': { stripe },
+    '@/lib/discount-verification': discountRules,
+    '@/lib/server/discount-verification': { getDiscountVerification: async () => null },
+    '@/lib/server/firebase-admin': { adminDb: () => db },
+    '@/lib/server/auth': { ...authMock, HttpError: CodedError, siteOrigin: () => 'https://wontstopmoving.com',
+      requireRole: async () => ({ user: { uid, email: 'checkout@example.test' } }), readJson: req => req.json(),
+      errorResponse: err => Response.json({ code: err.code }, { status: err.status ?? 500 }) },
+    '@/lib/server/terms': { requireCurrentTerms: () => {}, bookingTermsAcceptance: () => ({ accepted: true }) },
+    '@/lib/terms': { TERMS_VERSION: 'test' },
+    '@/lib/pricing': { calculateMoveTotal: (_size, _addOns, options) => options.isStudent ? 95 : 100, isMoveTier: () => false },
+    '@/lib/server/distance': { zipRoadMiles: () => 0 },
+    '@/lib/custom-quotes': {},
+    '@/lib/server/rewards': { releaseCheckoutCredit: async session => released.push(session.id) },
+  });
+  const request = acceptFullPrice => POST(new Request('https://example.test', {
+    method: 'POST', body: JSON.stringify({ quoteId, acceptFullPrice }),
+  }));
+  const blocked = await request(false);
+  assert.equal(blocked.status, 409);
+  assert.equal((await blocked.json()).code, 'discount_unverified');
+  assert.deepEqual(expired, ['cs_old_discount']);
+  assert.equal(released[0], 'cs_old_discount');
+  const full = await request(true);
+  assert.equal(full.status, 200);
+  assert.equal((await full.json()).url, 'https://checkout.stripe.com/test-full');
+  assert.equal(sessions.get('cs_full_price').amount_subtotal, 10000);
+  const reused = await request(true);
+  assert.equal((await reused.json()).url, 'https://checkout.stripe.com/test-full');
+  assert.deepEqual(expired, ['cs_old_discount']);
 });

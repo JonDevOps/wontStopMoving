@@ -40,7 +40,7 @@ import Link from "next/link";
 import { TermsAcceptance } from '@/components/legal/terms-acceptance';
 import { termsAcceptance, TERMS_VERSION } from '@/lib/terms';
 import { TermsConfirmation } from '@/components/legal/terms-confirmation';
-import { apiFetch } from '@/lib/api-client';
+import { ApiError, apiFetch } from '@/lib/api-client';
 import { ZipHint } from '@/components/forms/zip-hint';
 import { readLeadSource } from '@/components/analytics/attribution-capture';
 import { SmsConsent } from './sms-consent';
@@ -89,6 +89,7 @@ export function QuoteForm({ providerId, initialSize }: { providerId?: string; in
   const [savedQuoteId, setSavedQuoteId] = useState<string | null>(null);
   const [confirmingPayment, setConfirmingPayment] = useState(false);
   const [startingCheckout, setStartingCheckout] = useState(false);
+  const [discountNotice, setDiscountNotice] = useState(false);
   const totalSteps = 5;
   const firestore = useFirestore();
   const auth = useAuth();
@@ -313,14 +314,15 @@ export function QuoteForm({ providerId, initialSize }: { providerId?: string; in
 
   // Book and pay for the quote right away, using the same server-priced
   // checkout as the dashboard. The server recalculates the total.
-  const startCheckout = async () => {
+  const startCheckout = async (acceptFullPrice: boolean) => {
     if (!savedQuoteId) return;
     setStartingCheckout(true);
     try {
-      const { url } = await apiFetch<{ url: string }>(auth, "/api/stripe/quote-checkout", { quoteId: savedQuoteId, termsAccepted: true, termsVersion: TERMS_VERSION, useCredit: true });
+      const { url } = await apiFetch<{ url: string }>(auth, "/api/stripe/quote-checkout", { quoteId: savedQuoteId, termsAccepted: true, termsVersion: TERMS_VERSION, useCredit: true, acceptFullPrice });
       window.location.assign(url);
-    } catch (error: any) {
-      toast({ variant: "destructive", title: "Couldn't start payment", description: `${error?.message || "Please try again."} You can also book from your dashboard.` });
+    } catch (error) {
+      if (error instanceof ApiError && error.code === "discount_unverified") setDiscountNotice(true);
+      else toast({ variant: "destructive", title: "Couldn't start payment", description: error instanceof Error ? error.message : "Please try again." });
       setStartingCheckout(false);
       setConfirmingPayment(false);
     }
@@ -342,10 +344,14 @@ export function QuoteForm({ providerId, initialSize }: { providerId?: string; in
           Thank you, {watch("name")}! {user ? "Your quote has been added to your account." : "We've created your secure account and saved your quote."} 
           Book and pay now to lock in your move, or review it later from your dashboard. Your mover is paid only after you confirm the job is done.
         </p>
+        {discountNotice && <p role="status" className="mb-4 text-sm">
+          Verify your selected discount to keep 5% off, or continue at full price.
+        </p>}
         <div className="flex flex-wrap justify-center gap-4">
+          {discountNotice && <Button asChild variant="outline"><Link href="/dashboard/customer/discounts">Verify discount</Link></Button>}
           {savedQuoteId && (
             <Button type="button" onClick={() => setConfirmingPayment(true)} disabled={startingCheckout} className="bg-accent hover:bg-accent/90 text-white rounded-full px-10 h-12 font-bold uppercase tracking-widest text-xs">
-              {startingCheckout ? "Opening secure checkout…" : `Book & Pay Now · $${estimatedTotal.toLocaleString()}`}
+              {startingCheckout ? "Opening secure checkout…" : discountNotice ? "Continue at full price" : `Book & Pay Now · $${estimatedTotal.toLocaleString()}`}
             </Button>
           )}
           <Button asChild className="bg-primary rounded-full px-10 h-12 font-bold uppercase tracking-widest text-xs">
@@ -355,7 +361,7 @@ export function QuoteForm({ providerId, initialSize }: { providerId?: string; in
             <Link href="/dashboard/customer">Go to My Dashboard</Link>
           </Button>
         </div>
-        <TermsConfirmation open={confirmingPayment} title="Review terms before payment" description="Accept the Terms of Service to book this quote. Payment is collected securely at Stripe checkout." confirmLabel="Continue to payment" busy={startingCheckout} onConfirm={() => { void startCheckout(); }} onCancel={() => setConfirmingPayment(false)} />
+        <TermsConfirmation open={confirmingPayment} title="Review terms before payment" description="Accept the Terms of Service to book this quote. Payment is collected securely at Stripe checkout." confirmLabel="Continue to payment" busy={startingCheckout} onConfirm={() => { void startCheckout(discountNotice); }} onCancel={() => setConfirmingPayment(false)} />
       </Card>
     );
   }
@@ -527,6 +533,7 @@ export function QuoteForm({ providerId, initialSize }: { providerId?: string; in
 
               <div className="pt-4 space-y-4">
                 <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Apply a Discount (5%)</p>
+                <p className="text-xs text-muted-foreground">We’ll ask for proof (a student ID, military ID, or photo ID showing you’re 62 or older) before you pay. The 5% comes off once we’ve verified it.</p>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
                   <div className={`flex items-center gap-3 p-4 rounded-xl border transition-all ${watch("isStudent") ? 'bg-accent/5 border-accent' : 'bg-white border-gray-100'}`}>
                     <Checkbox id="isStudent" checked={watch("isStudent")} onCheckedChange={(val) => setValue("isStudent", val === true)} />

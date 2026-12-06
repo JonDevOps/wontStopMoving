@@ -38,8 +38,7 @@ import { Crown, UserSearch,
   Radar,
   SearchCheck,
   ShoppingBag,
-  type LucideIcon,
-} from "lucide-react";
+  type LucideIcon, BadgePercent } from "lucide-react";
 import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { useUser, useFirestore, useDoc, useMemoFirebase } from "@/firebase";
@@ -164,6 +163,7 @@ export function EmployeeLayout({ children, isAdmin: adminShell = false }: { chil
     { label: "Shop Orders", href: "/dashboard/admin/shop", icon: ShoppingBag },
     { label: "Providers", href: "/dashboard/admin/providers", icon: UserCheck },
     { label: "Mover Credentials", href: "/dashboard/admin/credentials", icon: BadgeCheck },
+    { label: "Discount Checks", href: "/dashboard/admin/discounts", icon: BadgePercent },
     { label: "Employees", href: "/dashboard/admin/employees", icon: ShieldCheck },
     { label: "Applications", href: "/dashboard/admin/careers", icon: FileText },
     { label: "Team & Admins", href: "/dashboard/admin/team", icon: Users },
@@ -287,7 +287,7 @@ export function EmployeeLayout({ children, isAdmin: adminShell = false }: { chil
               </Link>
               <button aria-label="Close dashboard menu" onClick={closeMobileMenu}><X className="h-6 w-6 text-white" /></button>
             </div>
-            <nav ref={mobileNav} aria-label={navigationLabel} className="flex-1 px-6 space-y-2 overflow-y-auto py-4">
+            <nav ref={mobileNav} aria-label={navigationLabel} className="flex-1 px-6 space-y-2 overflow-y-auto py-4 [overflow-anchor:none]">
               {currentNav.map((item) => {
                 const isActive = activeNavigation(item.href);
                 return (

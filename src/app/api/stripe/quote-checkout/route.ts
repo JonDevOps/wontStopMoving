@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { checkoutDiscountDecision, claimedDiscountTypes } from "@/lib/discount-verification";
+import { getDiscountVerification } from "@/lib/server/discount-verification";
 import { FieldValue } from 'firebase-admin/firestore';
 import { stripe } from "@/lib/stripe";
 import { calculateMoveTotal, isMoveTier } from "@/lib/pricing";
@@ -15,6 +17,9 @@ import { applyCredit, getWallet, releaseCheckoutCredit } from '@/lib/server/rewa
  * Pays for a quote. The move size, add-ons and discounts are read from the
  * customer's own quote on the server, and the total is calculated here.
  */
+/** An admin-set price (#127) already reflects any discount staff agreed to. */
+const adjustedCandidate = (q: { adjustedTotal?: unknown }) => typeof q.adjustedTotal === 'number' && q.adjustedTotal > 0;
+
 export async function POST(req: Request) {
   try {
     const { user } = await requireRole(req, ["customer", "admin"]);
@@ -32,15 +37,6 @@ export async function POST(req: Request) {
     if (q.isCustomQuote && q.pricing?.type !== 'fixed') throw new HttpError(409, 'Hourly estimates need a finalized fixed-price quote before payment.');
     if (q.isCustomQuote && !customQuoteSchema.safeParse({ name: q.name, email: q.email, description: q.description, pickupAddress: q.pickupAddress, dropoffAddress: q.dropoffAddress, moveDate: q.moveDate, expiresAt: q.expiresAt.toDate().toISOString(), pricing: q.pricing }).success) throw new HttpError(409, 'This quote needs review before payment.');
 
-    if (q.checkoutSessionId && q.paymentStatus === 'pending') {
-      requireStripe();
-      const existing = await stripe.checkout.sessions.retrieve(q.checkoutSessionId);
-      if (existing.status === 'open' && existing.url) return NextResponse.json({url:existing.url});
-      if (existing.payment_status === 'paid' || existing.payment_status === 'no_payment_required') throw new HttpError(409,'This quote has already been paid. Open your moves dashboard.');
-      if (existing.status !== 'expired') throw new HttpError(409,'Your payment is still processing. Please wait before retrying.');
-      await releaseCheckoutCredit(existing);
-    }
-
     let details: Record<string, any> = {};
     try {
       details = typeof q.details === "string" ? JSON.parse(q.details) : q.details || {};
@@ -51,18 +47,46 @@ export async function POST(req: Request) {
     const addOns = Object.entries(details.addOns || {})
       .filter(([, active]) => active)
       .map(([key]) => key);
+    // Student, military and senior discounts apply only once staff have verified proof.
+    const discount = q.isCustomQuote || adjustedCandidate(q)
+      ? { blocked: false as const, applyDiscount: false }
+      : checkoutDiscountDecision({ claimed: claimedDiscountTypes(details), verification: await getDiscountVerification(user.uid), acceptFullPrice: body.acceptFullPrice === true });
     // An admin-set price (#127) replaces the calculated one for standard quotes.
     const adjusted = !q.isCustomQuote && typeof q.adjustedTotal === 'number' && q.adjustedTotal > 0 ? q.adjustedTotal : null;
     const total = q.isCustomQuote ? q.pricing.total : adjusted ?? calculateMoveTotal(moveSize, addOns, {
-      isStudent: !!details.isStudent,
-      isMilitary: !!details.isMilitary,
-      isSenior: !!details.isSenior,
+      isStudent: !discount.blocked && discount.applyDiscount,
       // Service tier the customer chose (#144); anything unknown prices as standard.
       tier: isMoveTier(q.tier) ? q.tier : isMoveTier(details.tier) ? details.tier : undefined,
       isExpress: !!details.addOns?.express,
       // Distance from the quote's ZIP codes, worked out here (never trusted from the browser).
       miles: zipRoadMiles(q.pickupZip || details.pickupZip, q.dropoffZip || details.dropoffZip),
     });
+
+    if (q.checkoutSessionId && q.paymentStatus === 'pending') {
+      requireStripe();
+      let existing = await stripe.checkout.sessions.retrieve(q.checkoutSessionId);
+      if (existing.payment_status === 'paid' || existing.payment_status === 'no_payment_required') {
+        if (existing.status !== 'open') throw new HttpError(409, 'This quote has already been paid. Open your moves dashboard.');
+      }
+      if (existing.status === 'open') {
+        const heldCreditCents = Math.round(Number(existing.metadata?.creditApplied ?? 0) * 100);
+        const samePrice = existing.amount_subtotal !== null &&
+          existing.amount_subtotal + heldCreditCents === Math.round(total * 100);
+        if (!discount.blocked && samePrice && existing.url) return NextResponse.json({ url: existing.url });
+        try {
+          existing = await stripe.checkout.sessions.expire(existing.id);
+        } catch (error) {
+          // It can complete or expire between retrieval and expiration. Only replace an expired session.
+          existing = await stripe.checkout.sessions.retrieve(existing.id);
+          if (existing.status === 'open') throw error;
+        }
+      }
+      if (existing.status !== 'expired') throw new HttpError(409, 'Your payment is still processing. Please wait before retrying.');
+      await releaseCheckoutCredit(existing);
+    }
+    if (discount.blocked) {
+      throw new HttpError(409, 'Your quote includes a student, military or senior discount that we haven’t verified yet. Upload your proof to keep the 5% off, or continue at the full price.', 'discount_unverified');
+    }
 
     const db = adminDb();
     const balance = body.useCredit === true ? await getWallet(user.uid) : { balance: 0, giftBalance: 0 };

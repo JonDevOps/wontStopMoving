@@ -15,7 +15,8 @@ import {
   Menu,
   X,
   MessageSquare,
-  Gift
+  Gift,
+  BadgePercent
 } from "lucide-react";
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
@@ -84,6 +85,7 @@ export function CustomerLayout({ children }: { children: React.ReactNode }) {
     { label: "My Moves", href: "/dashboard/customer/moves", icon: Truck },
     { label: "My Quotes", href: "/dashboard/customer/quotes", icon: FileText },
     { label: "Rewards", href: "/dashboard/customer/rewards", icon: Gift },
+    { label: "Discounts", href: "/dashboard/customer/discounts", icon: BadgePercent },
     { label: "Support", href: "/contact", icon: MessageSquare },
     { label: "Profile", href: "/dashboard/customer/profile", icon: User },
   ];
