@@ -397,13 +397,13 @@ test('candidate applications cannot be written from browsers, signed in or not (
   await assertFails(addDoc(collection(as('boss'), 'applications'), { name: 'spam' }));
 });
 
-test('discount verifications: customers read only their own, admins read all, nobody writes from the browser', async () => {
+test('discount verifications can only be accessed through server endpoints', async () => {
   await env.withSecurityRulesDisabled(ctx => setDoc(doc(ctx.firestore(), 'discountVerifications/cust'), { uid: 'cust', type: 'student', status: 'pending', documentPath: 'discountProofs/cust/1.jpg' }));
-  await assertSucceeds(getDoc(doc(as('cust'), 'discountVerifications/cust')));
+  await assertFails(getDoc(doc(as('cust'), 'discountVerifications/cust')));
   await assertFails(getDoc(doc(as('prov'), 'discountVerifications/cust')));
   await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'discountVerifications/cust')));
   await assertFails(getDocs(collection(as('cust'), 'discountVerifications')));
-  await assertSucceeds(getDocs(collection(as('boss'), 'discountVerifications')));
+  await assertFails(getDocs(collection(as('boss'), 'discountVerifications')));
   for (const who of ['cust', 'boss']) {
     await assertFails(setDoc(doc(as(who), 'discountVerifications/cust'), { uid: 'cust', type: 'student', status: 'approved', expiresAt: null }));
     await assertFails(updateDoc(doc(as(who), 'discountVerifications/cust'), { status: 'approved' }));

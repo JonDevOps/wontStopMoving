@@ -12,6 +12,7 @@ type Item = {
   uid: string; name: string; email: string; type: DiscountType; status: Status; active: boolean;
   submittedAt: number | null; reviewedAt: number | null; expiresAt: number | null;
   rejectionReason: string | null; hasDocument: boolean;
+  submissionId: string | null; needsCleanup: boolean;
 };
 type Preview = { uid: string; url: string; contentType: string };
 
@@ -24,6 +25,7 @@ function DiscountChecks() {
   const [notice, setNotice] = useState('');
   const [preview, setPreview] = useState<Preview | null>(null);
   const [reasons, setReasons] = useState<Record<string, string>>({});
+  const [inPersonChecks, setInPersonChecks] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState('');
 
   const load = useCallback(async () => {
@@ -45,11 +47,16 @@ function DiscountChecks() {
     } catch (e) { setNotice(e instanceof Error ? e.message : 'Could not open the document.'); }
   };
 
-  const decide = async (uid: string, decision: 'approve' | 'reject') => {
+  const decide = async (item: Item, decision: 'approve' | 'reject' | 'cleanup') => {
+    const { uid, submissionId } = item;
+    if (!submissionId) return;
     setBusy(uid);
     try {
-      await apiFetch(auth, '/api/admin/discount-verifications', { uid, decision, reason: reasons[uid] || '' });
-      setNotice(decision === 'approve' ? 'Approved. The document was deleted.' : 'Rejected. The customer will see your reason, and the document was deleted.');
+      const { cleanupPending } = await apiFetch<{ cleanupPending: boolean }>(auth, '/api/admin/discount-verifications', {
+        uid, submissionId, decision, reason: reasons[uid] || '', verifiedInPerson: inPersonChecks[submissionId] === true,
+      });
+      const message = decision === 'approve' ? 'Approved.' : decision === 'reject' ? 'Rejected. The customer will see your reason.' : 'Document removed from active storage.';
+      setNotice(cleanupPending ? 'The decision is saved. Retry document removal on the approved or rejected tab.' : message);
       if (preview?.uid === uid) setPreview(null);
       await load();
     } catch (e) { setNotice(e instanceof Error ? e.message : 'That didn’t work.'); }
@@ -61,8 +68,7 @@ function DiscountChecks() {
       <div>
         <h1 className="text-3xl font-black text-primary uppercase">Discount checks</h1>
         <p className="text-muted-foreground">
-          Customers send proof for the 5% student, military or senior discount. Check that the name matches the account and the proof is current, then approve or reject.
-          The document is deleted as soon as you decide; only the outcome is kept. Approvals last 12 months for students, 24 for military, and don’t expire for seniors.
+          Verify military eligibility in person. Check that student and senior proof is current and matches the account before you decide. Approvals last 12 months for students, 24 for military, and don’t expire for seniors.
         </p>
       </div>
       <div className="flex gap-2" role="tablist" aria-label="Filter by status">
@@ -87,6 +93,7 @@ function DiscountChecks() {
                 </p>
                 {i.rejectionReason && <p className="text-xs">Reason: {i.rejectionReason}</p>}
               </div>
+              {i.needsCleanup && <Button variant="outline" size="sm" disabled={busy === i.uid} onClick={() => void decide(i, 'cleanup')}>Retry document removal</Button>}
               {i.status === 'pending' && i.hasDocument && (
                 <Button variant="outline" size="sm" onClick={() => void view(i.uid)}>View document</Button>
               )}
@@ -101,7 +108,14 @@ function DiscountChecks() {
             )}
             {i.status === 'pending' && (
               <div className="flex flex-wrap gap-2 items-center">
-                <Button size="sm" disabled={busy === i.uid} onClick={() => void decide(i.uid, 'approve')}>Approve</Button>
+                {i.type === 'military' && i.submissionId && <label className="flex basis-full items-center gap-2 text-sm">
+                  <input type="checkbox" checked={inPersonChecks[i.submissionId] === true} onChange={e => {
+                    const checked = e.target.checked;
+                    setInPersonChecks(checks => ({ ...checks, [i.submissionId!]: checked }));
+                  }} />
+                  I verified military eligibility in person
+                </label>}
+                <Button size="sm" disabled={busy === i.uid || !i.submissionId || (i.type === 'military' ? !inPersonChecks[i.submissionId] : !i.hasDocument)} onClick={() => void decide(i, 'approve')}>Approve</Button>
                 <input
                   aria-label={`Reason for rejecting ${i.name || i.email}`}
                   placeholder="Reason, if rejecting (the customer sees this)"
@@ -110,7 +124,7 @@ function DiscountChecks() {
                   value={reasons[i.uid] || ''}
                   onChange={e => setReasons(r => ({ ...r, [i.uid]: e.target.value }))}
                 />
-                <Button size="sm" variant="outline" disabled={busy === i.uid || !(reasons[i.uid] || '').trim()} onClick={() => void decide(i.uid, 'reject')}>Reject</Button>
+                <Button size="sm" variant="outline" disabled={busy === i.uid || !i.submissionId || !(reasons[i.uid] || '').trim()} onClick={() => void decide(i, 'reject')}>Reject</Button>
               </div>
             )}
           </li>

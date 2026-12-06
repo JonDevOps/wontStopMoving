@@ -2,9 +2,7 @@
  * Student, military and senior discounts (5%, one per move) need proof that
  * staff have checked. Shared by the browser and the server.
  *
- * A customer uploads one document; staff approve or reject it at
- * /dashboard/admin/discounts. The document is deleted once staff decide, and
- * only the outcome is kept in `discountVerifications/{uid}`.
+ * Students and seniors send proof. Staff verify military eligibility in person.
  */
 
 export const DISCOUNT_TYPES = {
@@ -15,12 +13,12 @@ export const DISCOUNT_TYPES = {
   },
   military: {
     label: 'Military',
-    proof: 'A military ID, VA card, DD-214, or a letter from your commanding officer showing your name. Cover any ID numbers you don’t need to show.',
+    proof: 'Request an in-person check, then contact us to arrange it. Bring proof of your military eligibility. Staff will record the outcome without copying your ID.',
     validMonths: 24,
   },
   senior: {
     label: 'Senior (62+)',
-    proof: 'A government photo ID showing your name and date of birth. Cover the ID number.',
+    proof: 'A state-issued photo ID showing your name and date of birth. Cover the ID number, address and barcode.',
     validMonths: null,
   },
 } as const;
@@ -41,7 +39,7 @@ export type DiscountVerification = {
 /** True only for an approved verification that hasn't expired. */
 export function isDiscountActive(v: Partial<DiscountVerification> | null | undefined, now = Date.now()): boolean {
   if (!v || v.status !== 'approved' || !isDiscountType(v.type)) return false;
-  return v.expiresAt == null || v.expiresAt > now;
+  return v.type === 'senior' ? v.expiresAt === null : typeof v.expiresAt === 'number' && v.expiresAt > now;
 }
 
 /** When an approval of this type made at `approvedAt` runs out (null = never). */
@@ -53,9 +51,10 @@ export function discountExpiry(type: DiscountType, approvedAt: number): number |
   return d.getTime();
 }
 
-/** Whether a quote's details ask for a discount. */
-export function claimsDiscount(details: Record<string, unknown> | null | undefined): boolean {
-  return !!(details && (details.isStudent || details.isMilitary || details.isSenior));
+/** Read selected discount types from current or previously saved quote details. */
+export function claimedDiscountTypes(details: Record<string, unknown> | null | undefined): DiscountType[] {
+  const flags = { student: details?.isStudent, military: details?.isMilitary, senior: details?.isSenior };
+  return (Object.keys(flags) as DiscountType[]).filter(type => flags[type] === true);
 }
 
 export type CheckoutDiscountDecision =
@@ -64,20 +63,23 @@ export type CheckoutDiscountDecision =
 
 /**
  * What checkout does about the discount:
- * - verified customers get the 5% (whether or not they ticked the box);
+ * - customers get 5% off when a selection matches an active verification;
  * - customers who claimed it without an active verification are stopped, so
  *   they can verify first or explicitly choose to pay full price;
  * - everyone else pays the normal price.
  */
 export function checkoutDiscountDecision(input: {
-  claimed: boolean;
+  claimed: readonly DiscountType[];
   verification: Partial<DiscountVerification> | null | undefined;
   acceptFullPrice: boolean;
   now?: number;
 }): CheckoutDiscountDecision {
-  if (isDiscountActive(input.verification, input.now)) return { blocked: false, applyDiscount: true };
-  if (input.claimed && !input.acceptFullPrice) return { blocked: true };
-  return { blocked: false, applyDiscount: false };
+  if (input.acceptFullPrice || input.claimed.length === 0) return { blocked: false, applyDiscount: false };
+  const type = input.verification?.type;
+  if (type && input.claimed.includes(type) && isDiscountActive(input.verification, input.now)) {
+    return { blocked: false, applyDiscount: true };
+  }
+  return { blocked: true };
 }
 
 /** Upload limits for proof documents. */

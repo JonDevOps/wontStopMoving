@@ -287,7 +287,7 @@ export function EmployeeLayout({ children, isAdmin: adminShell = false }: { chil
               </Link>
               <button aria-label="Close dashboard menu" onClick={closeMobileMenu}><X className="h-6 w-6 text-white" /></button>
             </div>
-            <nav ref={mobileNav} aria-label={navigationLabel} className="flex-1 px-6 space-y-2 overflow-y-auto py-4">
+            <nav ref={mobileNav} aria-label={navigationLabel} className="flex-1 px-6 space-y-2 overflow-y-auto py-4 [overflow-anchor:none]">
               {currentNav.map((item) => {
                 const isActive = activeNavigation(item.href);
                 return (

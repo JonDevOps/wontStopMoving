@@ -13,8 +13,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ uid: str
     const { uid } = await params;
     if (!isId(uid)) throw new HttpError(404, 'Not found.');
     const v = await getDiscountVerification(uid);
-    if (!v?.documentPath || !v.contentType) throw new HttpError(404, 'There is no document to review.');
-    const [bytes] = await (await adminBucket()).file(v.documentPath).download();
+    if (v?.status !== 'pending' || !v.documentReady || !v.documentPath || !v.contentType) throw new HttpError(404, 'There is no document to review.');
+    const [bytes] = await (await adminBucket()).file(v.documentPath).download().catch(error => {
+      if ((error as { code?: unknown }).code === 404) throw new HttpError(404, 'The proof file is missing.');
+      throw error;
+    });
     return new Response(new Uint8Array(bytes), {
       headers: {
         'Content-Type': v.contentType,

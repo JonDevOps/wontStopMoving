@@ -1,9 +1,12 @@
 import { adminDb } from '@/lib/server/firebase-admin';
 import { isDiscountType, type DiscountStatus, type DiscountType, type DiscountVerification } from '@/lib/discount-verification';
 
-/** Server-only record: `discountVerifications/{uid}` (customers can read their own; only the server writes). */
+/** Server-only record: `discountVerifications/{uid}`. */
 export type StoredDiscountVerification = DiscountVerification & {
   uid: string;
+  submissionId: string | null;
+  documentReady: boolean;
+  uploadLeaseUntil: number | null;
   documentPath: string | null;
   contentType: string | null;
   submittedAt: number | null;
@@ -20,6 +23,9 @@ export function toVerification(uid: string, data: Record<string, unknown> | unde
   const status = (['pending', 'approved', 'rejected'] as const).includes(data.status as DiscountStatus) ? data.status as DiscountStatus : 'pending';
   return {
     uid,
+    submissionId: typeof data.submissionId === 'string' ? data.submissionId : null,
+    documentReady: data.documentReady === true,
+    uploadLeaseUntil: millis(data.uploadLeaseUntil),
     type: data.type as DiscountType,
     status,
     expiresAt: millis(data.expiresAt),

@@ -20,6 +20,7 @@ type Verification = {
   reviewedAt: number | null;
   rejectionReason: string | null;
   active: boolean;
+  canRetryUpload: boolean;
 } | null;
 
 const date = (ms: number | null) => (ms ? new Date(ms).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }) : "");
@@ -42,8 +43,8 @@ export default function CustomerDiscountsPage() {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!file || !auth.currentUser) return;
-    if (file.size > DISCOUNT_PROOF_MAX_BYTES) {
+    if ((type !== "military" && !file) || !auth.currentUser) return;
+    if (type !== "military" && file && file.size > DISCOUNT_PROOF_MAX_BYTES) {
       toast({ variant: "destructive", title: "That file is too large", description: "Upload one under 10 MB." });
       return;
     }
@@ -51,7 +52,7 @@ export default function CustomerDiscountsPage() {
     try {
       const form = new FormData();
       form.set("type", type);
-      form.set("file", file);
+      if (type !== "military" && file) form.set("file", file);
       const res = await fetch("/api/discounts/verification", {
         method: "POST",
         headers: { Authorization: `Bearer ${await auth.currentUser.getIdToken()}` },
@@ -59,17 +60,20 @@ export default function CustomerDiscountsPage() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Upload failed.");
-      toast({ title: "Proof sent", description: "We’ll review it, usually within one business day." });
+      toast(type === "military"
+        ? { title: "In-person check requested", description: "Contact us to arrange your check." }
+        : { title: "Proof sent", description: "We’ll review it, usually within one business day." });
       setFile(null);
       load();
     } catch (err) {
-      toast({ variant: "destructive", title: "Couldn’t upload", description: err instanceof Error ? err.message : "" });
+      toast({ variant: "destructive", title: "Couldn’t send the request", description: err instanceof Error ? err.message : "" });
     } finally {
       setBusy(false);
     }
   };
 
-  const canUpload = verification !== undefined && !verification?.active;
+  const canUpload = verification !== undefined && !verification?.active &&
+    (verification?.status !== "pending" || verification.canRetryUpload);
 
   return (
     <CustomerLayout>
@@ -77,7 +81,7 @@ export default function CustomerDiscountsPage() {
         <div>
           <h1 className="text-3xl font-black text-primary uppercase flex items-center gap-2"><BadgePercent className="h-7 w-7" /> Discounts</h1>
           <p className="text-muted-foreground mt-1">
-            Students, military members and veterans, and seniors 62 and older get 5% off a move. Send us proof once, and the discount is applied when you pay.
+            Students, military members and veterans, and seniors 62 and older get 5% off a move. Once verified, select your discount on each quote to apply it at checkout.
           </p>
         </div>
 
@@ -94,7 +98,8 @@ export default function CustomerDiscountsPage() {
                   <Link href="/dashboard/customer/quotes" className="text-sm font-bold text-accent underline">Go to my quotes</Link>
                 </>}
                 {verification.status === "pending" && <>
-                  <p className="font-bold">We’re reviewing your {DISCOUNT_TYPES[verification.type].label.toLowerCase()} proof</p>
+                  <p className="font-bold">{verification.type === "military" ? "In-person check requested" : verification.canRetryUpload ? "Proof upload incomplete" : `We’re reviewing your ${DISCOUNT_TYPES[verification.type].label.toLowerCase()} proof`}</p>
+                  {verification.type === "military" && <Link className="text-sm font-semibold underline" href="/contact">Contact us to arrange your check</Link>}
                   <p className="text-sm text-muted-foreground">Sent {date(verification.submittedAt)}. We usually review within one business day. You can replace the document below if you sent the wrong one.</p>
                 </>}
                 {verification.status === "rejected" && <>
@@ -114,9 +119,9 @@ export default function CustomerDiscountsPage() {
         {canUpload && (
           <Card>
             <CardHeader>
-              <CardTitle>Send proof</CardTitle>
+              <CardTitle>Request verification</CardTitle>
               <CardDescription>
-                A clear photo or PDF, up to 10 MB. Only our staff see it, and we delete it as soon as we’ve reviewed it. We keep only whether you qualify.
+                For student and senior discounts, send one redacted photo or PDF up to 10 MB. Staff remove it from active storage after review. The storage provider can retain a recoverable copy for seven days.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -125,7 +130,7 @@ export default function CustomerDiscountsPage() {
                   <legend className="text-sm font-bold mb-1">Which discount?</legend>
                   {(Object.keys(DISCOUNT_TYPES) as DiscountType[]).map(t => (
                     <label key={t} className={`flex gap-3 p-3 rounded-lg border cursor-pointer ${type === t ? "border-accent bg-accent/5" : "border-gray-200"}`}>
-                      <input type="radio" name="type" value={t} checked={type === t} onChange={() => setType(t)} className="mt-1" />
+                      <input type="radio" name="type" value={t} checked={type === t} disabled={verification?.canRetryUpload && t !== type} onChange={() => { setFile(null); setType(t); }} className="mt-1" />
                       <span>
                         <span className="font-bold block">{DISCOUNT_TYPES[t].label}</span>
                         <span className="text-xs text-muted-foreground">{DISCOUNT_TYPES[t].proof}</span>
@@ -133,7 +138,7 @@ export default function CustomerDiscountsPage() {
                     </label>
                   ))}
                 </fieldset>
-                <div className="space-y-2">
+                {type !== "military" && <div className="space-y-2">
                   <Label htmlFor="proof">Photo or PDF</Label>
                   <input
                     id="proof"
@@ -142,9 +147,9 @@ export default function CustomerDiscountsPage() {
                     onChange={e => setFile(e.target.files?.[0] || null)}
                     className="block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-primary file:px-3 file:py-2 file:text-white"
                   />
-                </div>
-                <Button type="submit" disabled={!file || busy} className="w-full">
-                  <Upload className="h-4 w-4 mr-2" /> {busy ? "Sending…" : "Send for review"}
+                </div>}
+                <Button type="submit" disabled={(type !== "military" && !file) || busy} className="w-full">
+                  <Upload className="h-4 w-4 mr-2" /> {busy ? "Sending…" : type === "military" ? "Request in-person check" : "Send for review"}
                 </Button>
               </form>
             </CardContent>
