@@ -4,7 +4,23 @@ import { CONTENT_SIGNAL, HOME_DISCOVERY_LINKS } from './src/lib/agent-discovery'
 // Security headers for every response. The CSP is deliberately minimal
 // (no framing, no plugins, no <base> hijacking) so it can't break Stripe,
 // Firebase Auth popups or Genkit.
+// Evaluate script origins while Next.js hydration and production sign-in still
+// use the existing enforced policy.
+const scriptPolicy = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://apis.google.com https://www.google.com https://www.gstatic.com",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' data: https://fonts.gstatic.com",
+  "img-src 'self' data: blob: https:",
+  "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.google-analytics.com https://www.googletagmanager.com",
+  "frame-src 'self' https://*.firebaseapp.com https://www.google.com https://recaptcha.google.com",
+  "frame-ancestors 'none'",
+  "object-src 'none'",
+  "base-uri 'self'",
+].join('; ');
+
 const securityHeaders = [
+  { key: 'Content-Security-Policy-Report-Only', value: scriptPolicy },
   { key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' },
   { key: 'X-Frame-Options', value: 'DENY' },
   { key: 'X-Content-Type-Options', value: 'nosniff' },
