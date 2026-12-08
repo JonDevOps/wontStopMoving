@@ -3,6 +3,7 @@ import './globals.css';
 import { FirebaseClientProvider } from '@/firebase/client-provider';
 import { Toaster } from '@/components/ui/toaster';
 import { AttributionCapture } from '@/components/analytics/attribution-capture';
+import { GoogleAnalytics } from '@/components/analytics/google-analytics';
 import { JsonLd } from '@/components/seo/json-ld';
 import { DEFAULT_DESCRIPTION, SITE_NAME, SITE_URL, SOCIAL_IMAGE, organizationJsonLd } from '@/lib/seo';
 
@@ -36,6 +37,7 @@ export default function RootLayout({
           {children}
           <Toaster />
         </FirebaseClientProvider>
+        <GoogleAnalytics />
         <script
           dangerouslySetInnerHTML={{
             __html: `
