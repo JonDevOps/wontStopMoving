@@ -23,6 +23,7 @@ import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import { useAuth } from '@/firebase';
 import { apiFetch } from '@/lib/api-client';
+import { RegistryProspects } from './registry-prospects';
 import type { AuditDeliverables, MoverSiteConfig, SiteAuditReport } from '@/lib/site-auditor';
 
 type WorkspaceTab = 'scorecard' | 'outreach' | 'deliverables' | 'preview' | 'saved';
@@ -580,6 +581,8 @@ export default function AdminSiteAuditPage() {
           )}
         </CardContent>
       </Card>
+
+      <RegistryProspects />
 
       {/* Outreach Status Banners */}
       {sendNotice && (
