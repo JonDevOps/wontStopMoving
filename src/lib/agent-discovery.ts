@@ -1,4 +1,4 @@
-export const CONTENT_SIGNAL = 'search=yes, ai-input=no, ai-train=no';
+export const CONTENT_SIGNAL = 'search=yes, ai-input=yes, ai-train=yes';
 export const API_CATALOG_PATH = '/.well-known/api-catalog';
 export const RESOURCE_DIRECTORY_PATH = '/.well-known/ard.json';
 export const COVERAGE_API_PATH = '/api/movers/locations';

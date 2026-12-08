@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 
-const signal = 'search=yes, ai-input=no, ai-train=no';
+const signal = 'search=yes, ai-input=yes, ai-train=yes';
 
 test('homepage negotiates Markdown without changing browser or RSC responses', async ({ request }) => {
   const markdown = await request.get('/', { headers: { Accept: 'text/markdown' } });
