@@ -1,14 +1,16 @@
 import type {NextConfig} from 'next';
 import { CONTENT_SIGNAL, HOME_DISCOVERY_LINKS } from './src/lib/agent-discovery';
 
-// Security headers for every response. The CSP is deliberately minimal
-// (no framing, no plugins, no <base> hijacking) so it can't break Stripe,
-// Firebase Auth popups or Genkit.
-// Evaluate script origins while Next.js hydration and production sign-in still
-// use the existing enforced policy.
-const scriptPolicy = [
+// Next.js hydration uses inline scripts on cached pages. The production
+// script policy limits external scripts and disallows eval without a nonce.
+const scriptSource = "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://apis.google.com https://www.google.com https://www.gstatic.com";
+const enforcedPolicy = ["frame-ancestors 'none'", "object-src 'none'", "base-uri 'self'"];
+if (process.env.NODE_ENV === 'production') enforcedPolicy.push(scriptSource);
+
+// Evaluate tighter asset and connection rules before enforcing them.
+const candidatePolicy = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://apis.google.com https://www.google.com https://www.gstatic.com",
+  scriptSource,
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' data: https://fonts.gstatic.com",
   "img-src 'self' data: blob: https:",
@@ -20,13 +22,13 @@ const scriptPolicy = [
 ].join('; ');
 
 const securityHeaders = [
-  { key: 'Content-Security-Policy-Report-Only', value: scriptPolicy },
+  { key: 'Content-Security-Policy-Report-Only', value: candidatePolicy },
   { key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' },
   { key: 'X-Frame-Options', value: 'DENY' },
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
   { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(self), payment=(self)' },
-  { key: 'Content-Security-Policy', value: "frame-ancestors 'none'; object-src 'none'; base-uri 'self'" },
+  { key: 'Content-Security-Policy', value: enforcedPolicy.join('; ') },
 ];
 
 const nextConfig: NextConfig = {
