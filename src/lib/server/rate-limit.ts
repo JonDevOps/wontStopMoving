@@ -1,4 +1,5 @@
-import { createHash } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { isIP } from 'node:net';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { adminDb } from '@/lib/server/firebase-admin';
 
@@ -13,9 +14,8 @@ import { adminDb } from '@/lib/server/firebase-admin';
 
 /**
  * How many trusted proxies append to X-Forwarded-For in front of the app.
- * Firebase App Hosting's Google load balancer appends "<client-ip>,<lb-ip>",
- * so the client is the second entry from the right (1 hop). If the apex is
- * later proxied through Cloudflare as well, set TRUSTED_PROXY_HOPS=2.
+ * Firebase App Hosting's Google load balancer appends "<peer-ip>,<lb-ip>",
+ * so the direct visitor is the second entry from the right (1 hop).
  */
 function trustedProxyHops(): number {
   const n = Number(process.env.TRUSTED_PROXY_HOPS ?? 1);
@@ -26,14 +26,28 @@ function trustedProxyHops(): number {
  * The caller's IP, taken from the right-hand side of X-Forwarded-For: entries
  * on the left are whatever the client sent and can't be trusted.
  */
-export function clientIpFromHeaders(headers: Headers, hops = trustedProxyHops()): string {
+export function clientIpFromHeaders(
+  headers: Headers,
+  hops = trustedProxyHops(),
+  edgeSecret = process.env.WSM_CLOUDFLARE_EDGE_SECRET,
+): string {
+  // Cloudflare overwrites this marker for apex requests. The App Hosting URL
+  // can still be reached directly, where any caller can supply these headers.
+  const marker = headers.get('x-wsm-edge-auth');
+  const visitor = headers.get('cf-connecting-ip')?.trim();
+  if (edgeSecret && marker && visitor && isIP(visitor)) {
+    const expected = Buffer.from(edgeSecret);
+    const received = Buffer.from(marker);
+    if (received.length === expected.length && timingSafeEqual(received, expected)) return visitor;
+  }
+
   const chain = (headers.get('x-forwarded-for') || '')
     .split(',')
     .map(s => s.trim())
     .filter(Boolean);
   if (chain.length) {
     const ip = chain[Math.max(0, chain.length - 1 - hops)];
-    if (/^[0-9a-fA-F:.]{2,45}$/.test(ip)) return ip;
+    if (isIP(ip)) return ip;
   }
   // No forwarding header: only in local development (no proxy in front).
   return 'unknown';
