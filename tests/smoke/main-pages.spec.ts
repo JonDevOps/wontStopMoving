@@ -12,6 +12,21 @@ test('home page loads with the call button and Book Now @mobile', async ({ page,
   await expect(page.getByRole('link', { name: /book now/i }).locator('visible=true').first()).toBeVisible();
 });
 
+test('booking pages distinguish checkout from mover payout @mobile', async ({ page }) => {
+  for (const pathname of ['/', '/book']) {
+    await page.goto(pathname);
+    const timing = page.getByText('Pay at Booking', { exact: true });
+    await expect(timing).toBeVisible();
+    await expect(page.getByText(/Movers Paid After the Job/)).toBeVisible();
+    await expect(page.getByText('Pay After', { exact: true })).toHaveCount(0);
+    expect(await timing.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+  }
+  await expect(page.getByText(/Share your payment code when the job is done/)).toBeVisible();
+  await page.goto('/locations/california/oakland');
+  await expect(page.getByText('Review Your Price Before Booking')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Request Quote' })).toHaveAttribute('href', '/quote');
+});
+
 test('Find Movers in the nav opens the mover search', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('link', { name: 'Find Movers' }).first().click();
