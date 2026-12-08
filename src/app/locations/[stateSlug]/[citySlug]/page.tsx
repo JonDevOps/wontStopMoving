@@ -83,8 +83,8 @@ export default async function CityPage({ params }: { params: Promise<{ stateSlug
                 </div>
                 <div className="space-y-2">
                   <ShieldCheck className="h-8 w-8 text-accent mx-auto mb-4" />
-                  <h4 className="text-2xl font-black uppercase">Pay After</h4>
-                  <p className="text-xs font-bold uppercase tracking-widest opacity-60">Payment Protection</p>
+                  <h4 className="text-2xl font-black uppercase">Quote</h4>
+                  <p className="text-xs font-bold uppercase tracking-widest opacity-60">Review Your Price Before Booking</p>
                 </div>
               </div>
               <div className="absolute top-0 right-0 w-64 h-64 bg-white/5 rounded-full blur-3xl -mr-32 -mt-32" />

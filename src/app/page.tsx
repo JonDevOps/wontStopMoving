@@ -81,8 +81,8 @@ export default function Home() {
                 <div className="text-sm uppercase tracking-widest opacity-80">Service Area</div>
               </div>
               <div>
-                <div className="text-4xl font-black font-headline">Pay After</div>
-                <div className="text-sm uppercase tracking-widest opacity-80">Movers Paid When You Confirm</div>
+                <div className="text-2xl sm:text-3xl font-black font-headline">Pay at Booking</div>
+                <div className="text-sm uppercase tracking-widest opacity-80">Movers Paid After the Job</div>
               </div>
               <div>
                 <div className="text-4xl font-black font-headline">24/7</div>
