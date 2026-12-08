@@ -2,6 +2,7 @@
 
 import { firebaseConfig } from '@/firebase/config';
 import { initializeApp, getApps, getApp, FirebaseApp } from 'firebase/app';
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
 import { connectAuthEmulator, getAuth } from 'firebase/auth';
 import { connectFirestoreEmulator, getFirestore, initializeFirestore } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
@@ -36,9 +37,17 @@ export function initializeFirebase() {
 // Local development against the Firebase emulators (`npm run dev:local`).
 // Never set in production, so live builds always talk to the real project.
 const USE_EMULATORS = process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATORS === 'true';
+const APP_CHECK_SITE_KEY = process.env.NEXT_PUBLIC_FIREBASE_APP_CHECK_SITE_KEY;
 let emulatorsConnected = false;
 
 export function getSdks(firebaseApp: FirebaseApp) {
+  if (APP_CHECK_SITE_KEY && !USE_EMULATORS && typeof window !== 'undefined' &&
+      window.location.hostname === 'wontstopmoving.com') {
+    initializeAppCheck(firebaseApp, {
+      provider: new ReCaptchaEnterpriseProvider(APP_CHECK_SITE_KEY),
+      isTokenAutoRefreshEnabled: true,
+    });
+  }
   const auth = getAuth(firebaseApp);
   const connectNow = USE_EMULATORS && !emulatorsConnected && typeof window !== 'undefined';
   // Long polling works through the dev server's proxy; streaming may not.

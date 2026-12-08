@@ -14,6 +14,10 @@ runConfig:
 # at 256 MB the same traffic ran at 290–360 MB with no errors. Not a leak.
 
 env:
+  # Public, domain-restricted reCAPTCHA score key for App Check monitoring.
+  - variable: NEXT_PUBLIC_FIREBASE_APP_CHECK_SITE_KEY
+    value: 6LcWckIuAAAAAF8gw8X6O8vk9e2x9tTH9vyW7JIP
+    availability: [BUILD]
   - variable: WSM_CLOUDFLARE_EDGE_SECRET
     secret: WSM_CLOUDFLARE_EDGE_SECRET
     availability: [RUNTIME]
