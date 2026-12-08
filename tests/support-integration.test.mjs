@@ -2460,3 +2460,52 @@ test('staff lookup matches phone in any format or last 4, account number, name, 
   assert.equal(matchesLookup(c, 'x'), null);
   assert.equal(matchesLookup(c, 'pine'), null);
 });
+
+test('Site Audit prospects join saved audits by USDOT within a paginated state list', async () => {
+  const { docIdForAudit } = await import('@/lib/server/site-audit-store');
+  const state = 'WY';
+  const movers = Array.from({ length: 22 }, (_, index) => ({
+    ...toMover(census({
+      dot_number: String(90001 + index), legal_name: `WYOMING MOVERS ${index}`,
+      phy_state: state, phy_city: 'CHEYENNE', email_address: index === 1 || index === 2 ? 'team@legacy-movers.example' : '',
+      add_date: `202611${String(28 - index).padStart(2, '0')}`,
+    }), { mc: '', hhg: true, active: true, broker: false }, () => null),
+    likelyMover: true,
+  }));
+  writeFileSync(join(process.env.REGISTRY_LOCAL_DIR, 'WY.json.gz'), gzipSync(Buffer.from(JSON.stringify(movers))));
+  await db.doc('siteAudits/dot-90001').set({ dot: '90001', score: 79, url: 'https://saved-mover.example', contactEmail: 'private@example.com', lastOutreachStatus: 'sent' });
+  await db.doc(`siteAudits/${docIdForAudit('https://legacy-movers.example')}`).set({
+    url: 'https://legacy-movers.example', usdot: 'USDOT #90002 • MC #123', score: 65,
+  });
+  await db.doc('registryEnrichment/90001').set({ sos: { best: { name: 'WYOMING MOVERS 0', state, formed: '2026-11-09' } } });
+  await db.doc('registryEnrichment/90003').set({ sos: { best: { name: 'DIFFERENT MOVER', state, formed: '2026-11-10' } } });
+
+  const url = `${base}/api/admin/site-audit/prospects`;
+  const prospects = (token, query) => fetch(`${url}?${query}`, { headers: { Authorization: `Bearer ${token}` } });
+  assert.equal((await fetch(`${url}?state=WY`)).status, 401);
+  assert.equal((await prospects(customerToken, 'state=WY')).status, 403);
+  assert.equal((await prospects(adminToken, 'state=ZZ')).status, 400);
+  assert.equal((await prospects(adminToken, 'state=WY&page=NaN')).status, 400);
+
+  const first = await prospects(adminToken, 'state=WY');
+  assert.equal(first.status, 200);
+  assert.equal(first.headers.get('cache-control'), 'private, no-store');
+  const results = await first.json();
+  assert.equal(results.total, 22);
+  assert.equal(results.pages, 2);
+  assert.equal(results.rows.length, 20);
+  assert.equal(results.rows[0].website, 'https://saved-mover.example');
+  assert.equal(results.rows[0].formed, '2026-11-09');
+  assert.equal(results.rows[0].audit.outreachStatus, 'sent');
+  assert.equal(results.rows[1].audit.score, 65);
+  assert.equal(results.rows[2].audit, null, 'Shared web address must not associate a different mover’s audit');
+  assert.equal(results.rows[2].formed, null);
+  assert.equal(JSON.stringify(results).includes('private@example.com'), false);
+
+  const second = await (await prospects(adminToken, 'state=WY&page=2')).json();
+  assert.deepEqual(second.rows.map(row => row.dot), ['90021', '90022']);
+  const missing = await (await prospects(adminToken, 'state=WY&site=missing')).json();
+  assert.equal(missing.total, 20);
+  assert.equal(missing.rows[0].website, 'https://saved-mover.example', 'Saved audit can discover a site that the registry lacks');
+  assert.equal(missing.rows[1].website, null);
+});

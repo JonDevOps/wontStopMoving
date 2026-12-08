@@ -1,6 +1,6 @@
-import { createHash } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { FieldValue } from 'firebase-admin/firestore';
+import { docIdForAudit } from '@/lib/server/site-audit-store';
 import { adminDb } from '@/lib/server/firebase-admin';
 import { errorResponse, HttpError, readJson, requireRole } from '@/lib/server/auth';
 import { runSiteAudit, type SiteAuditReport } from '@/lib/site-auditor';
@@ -24,18 +24,6 @@ export interface SavedSiteAudit {
   lastOutreachTo: string | null;
   lastOutreachStatus: string | null;
   lastOutreachSentAt: string | null;
-}
-
-function docIdForAudit(url: string, dot?: string): string {
-  const cleanDot = (dot || '').replace(/\D/g, '');
-  if (cleanDot) return `dot-${cleanDot}`;
-  let host = url.toLowerCase();
-  try {
-    host = new URL(url).hostname.replace(/^www\./, '').toLowerCase();
-  } catch {
-    // fallback
-  }
-  return `host-${createHash('sha256').update(host).digest('hex').slice(0, 16)}`;
 }
 
 export async function GET(req: Request) {
