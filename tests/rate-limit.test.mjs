@@ -28,6 +28,21 @@ test('client IP comes from the load balancer, not from what the client sent', ()
   assert.equal(clientIpFromHeaders(h('not an ip, also bad')), 'unknown');
 });
 
+test('only the configured Cloudflare edge can supply the visitor IP', () => {
+  const secret = 'edge-fixture';
+  const request = (marker, visitor) => new Headers({
+    'x-forwarded-for': '192.0.2.7, 172.68.1.1, 35.191.0.1',
+    'x-wsm-edge-auth': marker,
+    'cf-connecting-ip': visitor,
+  });
+
+  assert.equal(clientIpFromHeaders(request(secret, '203.0.113.7'), 1, secret), '203.0.113.7');
+  assert.equal(clientIpFromHeaders(request(secret, '2001:db8::7'), 1, secret), '2001:db8::7');
+  assert.equal(clientIpFromHeaders(request('forged-value', '203.0.113.7'), 1, secret), '172.68.1.1');
+  assert.equal(clientIpFromHeaders(request(secret, '203.0.113.7'), 1, ''), '172.68.1.1');
+  assert.equal(clientIpFromHeaders(request(secret, '203.0.113.7, 192.0.2.7'), 1, secret), '172.68.1.1');
+});
+
 test('shared limiter counts across callers and stops at the limit', { skip: !process.env.FIRESTORE_EMULATOR_HOST && 'needs the Firestore emulator' }, async () => {
   const key = `test:${Date.now()}:${Math.random()}`;
   const results = [];

@@ -14,6 +14,9 @@ runConfig:
 # at 256 MB the same traffic ran at 290–360 MB with no errors. Not a leak.
 
 env:
+  - variable: WSM_CLOUDFLARE_EDGE_SECRET
+    secret: WSM_CLOUDFLARE_EDGE_SECRET
+    availability: [RUNTIME]
   # Runtime only: the build needs more heap than this.
   - variable: NODE_OPTIONS
     value: "--max-old-space-size=384"
