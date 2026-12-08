@@ -53,34 +53,39 @@ test('admin dashboard keeps sidebar scroll and highlights the current page @mobi
   expect(scrollTop).toBeGreaterThan(0);
   const sidebar = await nav.elementHandle();
 
-  async function expectSidebar(name: string) {
+  async function expectSidebar(name: string, expectedScroll: number) {
     if (isMobile) await openMenu.click();
     const active = nav.getByRole('link', { name, exact: true });
     await expect(active).toHaveAttribute('aria-current', 'page');
     await expect(active).toHaveClass(/bg-accent/);
     await expect(nav.locator('a[aria-current="page"]')).toHaveCount(1);
     await expect.poll(() => nav.evaluate((node, original) => node === original, sidebar)).toBe(true);
-    await expect.poll(() => nav.evaluate(node => node.scrollTop)).toBe(scrollTop);
+    await expect.poll(() => nav.evaluate(node => node.scrollTop)).toBe(expectedScroll);
   }
 
   if (isMobile) await phone.tap();
   else await phone.click();
   await expect(page.getByRole('heading', { name: 'Business phone' })).toBeVisible();
-  await expectSidebar('Phone inbox');
+  await expectSidebar('Phone inbox', scrollTop);
   const serviceDesk = nav.getByRole('link', { name: 'Service Desk' });
+  // The next item may need its own scroll on smaller viewports. Measure
+  // the position after Playwright has brought that link into view.
+  await serviceDesk.scrollIntoViewIfNeeded();
+  const serviceScrollTop = await nav.evaluate(element => element.scrollTop);
+  expect(serviceScrollTop).toBeGreaterThan(0);
   if (isMobile) await serviceDesk.tap();
   else await serviceDesk.click();
   await expect(page.getByRole('heading', { name: 'Service desk' })).toBeVisible();
-  await expectSidebar('Service Desk');
+  await expectSidebar('Service Desk', serviceScrollTop);
 
   if (isMobile) await page.getByRole('button', { name: 'Close dashboard menu' }).click();
   await page.goBack();
   await expect(page.getByRole('heading', { name: 'Business phone' })).toBeVisible();
-  await expectSidebar('Phone inbox');
+  await expectSidebar('Phone inbox', serviceScrollTop);
   if (isMobile) await page.getByRole('button', { name: 'Close dashboard menu' }).click();
   await page.goForward();
   await expect(page.getByRole('heading', { name: 'Service desk' })).toBeVisible();
-  await expectSidebar('Service Desk');
+  await expectSidebar('Service Desk', serviceScrollTop);
 
   await page.goto('/dashboard/admin/quotes/new');
   await expect(page.getByRole('heading', { name: 'Create custom quote' })).toBeVisible();
