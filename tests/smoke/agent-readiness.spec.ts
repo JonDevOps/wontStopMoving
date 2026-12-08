@@ -98,9 +98,31 @@ test('homepage registers a read-only WebMCP tool with public links', async ({ pa
   );
 });
 
-test('production headers stage the script policy in report-only mode', async ({ request }) => {
-  const response = await request.get('/book');
-  expect(response.ok()).toBe(true);
-  expect(response.headers()['content-security-policy']).toContain("frame-ancestors 'none'");
-  expect(response.headers()['content-security-policy-report-only']).toContain("script-src 'self'");
+test('production CSP blocks scripts from an unapproved origin', async ({ page }) => {
+  const response = await page.goto('/book');
+  expect(response?.ok()).toBe(true);
+  const policy = response?.headers()['content-security-policy'];
+  expect(policy).toContain("frame-ancestors 'none'");
+  expect(policy).toContain("script-src 'self'");
+  expect(policy).not.toContain("'unsafe-eval'");
+  expect(response?.headers()['content-security-policy-report-only']).toContain("connect-src 'self'");
+
+  await page.route('https://unapproved-script.invalid/**', route => route.abort());
+  const blocked = await page.evaluate(() => new Promise<boolean>(resolve => {
+    const script = document.createElement('script');
+    script.src = 'https://unapproved-script.invalid/test.js';
+    const timer = window.setTimeout(() => {
+      window.removeEventListener('securitypolicyviolation', checkViolation);
+      resolve(false);
+    }, 3000);
+    function checkViolation(event: SecurityPolicyViolationEvent) {
+      if (event.disposition !== 'enforce' || !event.blockedURI.startsWith('https://unapproved-script.invalid')) return;
+      window.clearTimeout(timer);
+      window.removeEventListener('securitypolicyviolation', checkViolation);
+      resolve(event.effectiveDirective.startsWith('script-src'));
+    }
+    window.addEventListener('securitypolicyviolation', checkViolation);
+    document.head.append(script);
+  }));
+  expect(blocked).toBe(true);
 });
