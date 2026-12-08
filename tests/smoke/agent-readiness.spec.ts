@@ -97,3 +97,10 @@ test('homepage registers a read-only WebMCP tool with public links', async ({ pa
     expect.arrayContaining(['https://wontstopmoving.com/movers', 'https://wontstopmoving.com/locations']),
   );
 });
+
+test('production headers stage the script policy in report-only mode', async ({ request }) => {
+  const response = await request.get('/book');
+  expect(response.ok()).toBe(true);
+  expect(response.headers()['content-security-policy']).toContain("frame-ancestors 'none'");
+  expect(response.headers()['content-security-policy-report-only']).toContain("script-src 'self'");
+});

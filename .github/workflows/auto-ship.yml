@@ -7,8 +7,8 @@ name: Auto ship
 # Skip it: name the branch wip/... (or draft/...), or put [no-ship] in the
 # commit message. Turn auto-merge off on a PR to stop it.
 #
-# Only pushes by a repository admin turn on auto-merge. Anyone else's push
-# still gets a pull request and CI, but an admin has to review and merge it.
+# Only pushes by the owner turn on auto-merge. Other pushes still get a pull
+# request and CI for maintainers to review.
 on:
   push:
     branches-ignore:
@@ -67,7 +67,11 @@ jobs:
           else
             echo "PR #$existing already open; this push updates it and CI runs on it as usual."
           fi
-          # Review gate: only an admin's push merges and deploys by itself.
+          # Only the owner's pushes can trigger automatic production merges.
+          if [ "$PUSHER" != "JonDevOps" ]; then
+            echo "::notice::PR #$existing is ready for manual review."
+            exit 0
+          fi
           permission=$(gh api "repos/$REPO/collaborators/$PUSHER/permission" --jq .permission 2>/dev/null || echo none)
           if [ "$permission" != "admin" ]; then
             echo "::notice::$PUSHER is not a repository admin ($permission), so PR #$existing waits for an admin to review and merge it."
