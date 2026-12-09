@@ -61,6 +61,16 @@ export function closedCounts(yearAgo: string): Promise<Map<string, number>> {
   return counts;
 }
 
+/**
+ * True when the registry file for this state loaded. The report pages are
+ * cached (ISR), so they must tell "no report for this city" (a 404 worth
+ * caching) from "the data didn't load" (an error, which Next won't cache).
+ */
+export async function registryLoaded(state: string): Promise<boolean> {
+  const { states } = await loadNational(REGISTRY_AREAS);
+  return states.includes(state);
+}
+
 export type CityReport = {
   state: string; stateName: string; city: string; slug: string; updated: string | null;
   movers: number; trucks: number; drivers: number; medianFleet: number; medianYears: number; established10: number;

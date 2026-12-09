@@ -1,4 +1,5 @@
 import {
+  browserPopupRedirectResolver,
   GoogleAuthProvider,
   signInWithPopup,
   signOut,
@@ -20,7 +21,7 @@ export type SelfServiceRole = "customer" | "provider";
 export async function signInWithGooglePopup(auth: Auth): Promise<User> {
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: "select_account" });
-  const { user } = await signInWithPopup(auth, provider);
+  const { user } = await signInWithPopup(auth, provider, browserPopupRedirectResolver);
   return user;
 }
 
