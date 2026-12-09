@@ -13,8 +13,12 @@ import { useAuth, useUser } from '@/firebase';
 import { apiFetch } from '@/lib/api-client';
 import { GIFT_CARD_MAX, GIFT_CARD_MIN, GIFT_CARD_PRESETS, giftCardAmount } from '@/lib/rewards';
 
-function GiftCards() {
-  const params = useSearchParams();
+/** Only this switch reads the URL, so the rest of the page renders on the server. */
+function SentOrForm({ sent, form }: { sent: React.ReactNode; form: React.ReactNode }) {
+  return useSearchParams().get('sent') ? sent : form;
+}
+
+export default function GiftCardsPage() {
   const auth = useAuth();
   const { user, isUserLoading } = useUser();
   const [amount, setAmount] = useState('100');
@@ -32,25 +36,7 @@ function GiftCards() {
     } catch (err) { setError(err instanceof Error ? err.message : 'Could not start checkout.'); setBusy(false); }
   };
 
-  return (
-    <PublicLayout>
-      <section className="bg-primary pt-36 pb-14 text-white">
-        <div className="max-w-3xl mx-auto px-4 text-center space-y-3">
-          <Gift className="h-12 w-12 text-accent mx-auto" />
-          <h1 className="text-4xl md:text-5xl font-headline font-black uppercase">Give the gift of <span className="text-accent">moving day help</span></h1>
-          <p className="text-white/80">A Wont Stop Moving gift card becomes move credit for a friend, a new grad or family members downsizing. Delivered by email. Never expires.</p>
-        </div>
-      </section>
-      <section className="py-14 bg-gray-50">
-        <div className="max-w-xl mx-auto px-4">
-          {params.get('sent') ? (
-            <div className="bg-white rounded-3xl p-8 text-center space-y-3">
-              <CheckCircle2 className="h-10 w-10 text-green-600 mx-auto" />
-              <p className="text-xl font-black text-primary">Your gift card is on its way</p>
-              <p className="text-muted-foreground">We&apos;ve emailed it to your recipient and sent you a copy of the code.</p>
-              <Button asChild variant="outline"><Link href="/gift-cards">Send another</Link></Button>
-            </div>
-          ) : (
+  const formView = (
             <form onSubmit={buy} className="bg-white rounded-3xl p-6 sm:p-8 space-y-5 shadow-sm">
               <div>
                 <p className="text-sm font-bold mb-2">Amount</p>
@@ -77,13 +63,32 @@ function GiftCards() {
               )}
               <p className="text-xs text-muted-foreground">Gift cards are redeemed as move credit in the recipient&apos;s account and never expire. Gift-card value can pay up to the full booking price, and any unused balance carries over. Approved refunds return to the original payment types; gift-card amounts return to gift-card balance. Promotional reward credit has a separate 15% limit. Not redeemable for cash except where the law requires it.</p>
             </form>
-          )}
+  );
+
+  return (
+    <PublicLayout>
+      <section className="bg-primary pt-36 pb-14 text-white">
+        <div className="max-w-3xl mx-auto px-4 text-center space-y-3">
+          <Gift className="h-12 w-12 text-accent mx-auto" />
+          <h1 className="text-4xl md:text-5xl font-headline font-black uppercase">Give the gift of <span className="text-accent">moving day help</span></h1>
+          <p className="text-white/80">A Wont Stop Moving gift card becomes move credit for a friend, a new grad or family members downsizing. Delivered by email. Never expires.</p>
+        </div>
+      </section>
+      <section className="py-14 bg-gray-50">
+        <div className="max-w-xl mx-auto px-4">
+          <Suspense fallback={formView}>
+            <SentOrForm form={formView} sent={(
+            <div className="bg-white rounded-3xl p-8 text-center space-y-3">
+              <CheckCircle2 className="h-10 w-10 text-green-600 mx-auto" />
+              <p className="text-xl font-black text-primary">Your gift card is on its way</p>
+              <p className="text-muted-foreground">We&apos;ve emailed it to your recipient and sent you a copy of the code.</p>
+              <Button asChild variant="outline"><Link href="/gift-cards">Send another</Link></Button>
+            </div>
+            )} />
+          </Suspense>
         </div>
       </section>
     </PublicLayout>
   );
 }
 
-export default function GiftCardsPage() {
-  return <Suspense><GiftCards /></Suspense>;
-}

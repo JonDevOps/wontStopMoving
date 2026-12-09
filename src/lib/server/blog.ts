@@ -23,7 +23,10 @@ export type StoredBlogPost = {
 
 const collection = () => adminDb().collection('blogPosts');
 
-export const readTime = (content: string) => `${Math.max(2, Math.round(content.split(/\s+/).length / 220))} min read`;
+export const readTime = (content: string) => `${Math.max(1, Math.round(content.trim().split(/\s+/).length / 220))} min read`;
+
+/** The built-in posts, with read time worked out from their length rather than hand-typed. */
+const STATIC_POSTS: BlogPost[] = BLOG_POSTS.map(p => ({ ...p, readTime: readTime(p.content) }));
 const displayDate = (date: Date) => date.toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric', timeZone: 'UTC' });
 
 function toPublic(p: StoredBlogPost): BlogPost {
@@ -50,12 +53,12 @@ export async function publishedDbPosts(): Promise<BlogPost[]> {
 export async function allPublicPosts(): Promise<BlogPost[]> {
   const db = await publishedDbPosts();
   const taken = new Set(db.map(p => p.slug));
-  return [...db, ...BLOG_POSTS.filter(p => !taken.has(p.slug))]
+  return [...db, ...STATIC_POSTS.filter(p => !taken.has(p.slug))]
     .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 }
 
 export async function findPublicPost(slug: string): Promise<BlogPost | null> {
-  const fromStatic = BLOG_POSTS.find(p => p.slug === slug);
+  const fromStatic = STATIC_POSTS.find(p => p.slug === slug);
   if (process.env.NEXT_PHASE !== 'phase-production-build' && /^[a-z0-9-]{1,100}$/.test(slug)) {
     try {
       const doc = (await collection().doc(slug).get()).data() as StoredBlogPost | undefined;

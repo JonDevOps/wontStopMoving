@@ -3,9 +3,13 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { PublicLayout } from '@/components/layout/public-layout';
 import { Button } from '@/components/ui/button';
-import { cityReport } from '@/lib/server/city-reports';
+import { cityReport, registryLoaded } from '@/lib/server/city-reports';
 
-export const dynamic = 'force-dynamic'; // Live registry data (cached in memory); avoids caching a 'not found' while data loads.
+// Cached and rebuilt hourly (ISR). Rendering every request made these pages
+// take 15-30s when a crawler fetched many at once.
+export const revalidate = 3600;
+export const dynamicParams = true;
+export function generateStaticParams() { return []; }
 type Params = { params: Promise<{ state: string; city: string }> };
 const YEAR = new Date().getFullYear();
 
@@ -32,8 +36,12 @@ function Bars({ title, bands }: { title: string; bands: { label: string; count: 
 
 export default async function CityMovingReport({ params }: Params) {
   const { state, city } = await params;
-  const r = await cityReport(state.toUpperCase(), city).catch(() => null);
-  if (!r) notFound();
+  const r = await cityReport(state.toUpperCase(), city);
+  if (!r) {
+    // Missing data is an error, so Next keeps the last good page instead of caching a 404.
+    if (!(await registryLoaded(state.toUpperCase()))) throw new Error(`Registry data for ${state} is unavailable`);
+    notFound();
+  }
   const faq = [
     { q: `How many moving companies are there in ${r.city}?`, a: `${r.movers} moving companies registered with the U.S. Department of Transportation list ${r.city}, ${r.state} as their base, with ${r.trucks.toLocaleString()} trucks between them.` },
     { q: `How do I know if a ${r.city} mover is licensed?`, a: `Ask for their USDOT number and look it up in our free Check a Mover tool, which shows their federal license, insurance on file and years in business.${r.state === 'CA' ? ' California movers also need a CPUC household goods permit (a CAL-T number).' : r.state === 'WA' ? ' Washington movers also need a UTC household goods permit.' : ''}` },

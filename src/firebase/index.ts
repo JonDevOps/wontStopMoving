@@ -3,7 +3,10 @@
 import { firebaseConfig } from '@/firebase/config';
 import { initializeApp, getApps, getApp, FirebaseApp } from 'firebase/app';
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
-import { connectAuthEmulator, getAuth } from 'firebase/auth';
+import {
+  browserLocalPersistence, browserSessionPersistence, connectAuthEmulator, getAuth, indexedDBLocalPersistence, initializeAuth,
+  type Auth,
+} from 'firebase/auth';
 import { connectFirestoreEmulator, getFirestore, initializeFirestore } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 
@@ -40,6 +43,22 @@ const USE_EMULATORS = process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATORS === 'true';
 const APP_CHECK_SITE_KEY = process.env.NEXT_PUBLIC_FIREBASE_APP_CHECK_SITE_KEY;
 let emulatorsConnected = false;
 
+/**
+ * getAuth() also preloads Google's sign-in iframe and gapi (about 135 KB) on
+ * every page, for every visitor. Set up Auth without the popup resolver
+ * instead: signInWithGooglePopup passes it in when someone actually signs in.
+ */
+function authFor(firebaseApp: FirebaseApp): Auth {
+  if (typeof window === 'undefined') return getAuth(firebaseApp);
+  try {
+    return initializeAuth(firebaseApp, {
+      persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence],
+    });
+  } catch {
+    return getAuth(firebaseApp); // Already initialized: getAuth returns that instance.
+  }
+}
+
 export function getSdks(firebaseApp: FirebaseApp) {
   if (APP_CHECK_SITE_KEY && !USE_EMULATORS && typeof window !== 'undefined' &&
       window.location.hostname === 'wontstopmoving.com') {
@@ -48,7 +67,7 @@ export function getSdks(firebaseApp: FirebaseApp) {
       isTokenAutoRefreshEnabled: true,
     });
   }
-  const auth = getAuth(firebaseApp);
+  const auth = authFor(firebaseApp);
   const connectNow = USE_EMULATORS && !emulatorsConnected && typeof window !== 'undefined';
   // Long polling works through the dev server's proxy; streaming may not.
   const firestore = connectNow ? initializeFirestore(firebaseApp, { experimentalForceLongPolling: true }) : getFirestore(firebaseApp);

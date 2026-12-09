@@ -224,7 +224,7 @@ export function PublicLayout({ children }: PublicLayoutProps) {
               {mounted && (
                 <Sheet open={open} onOpenChange={setOpen}>
                   <SheetTrigger asChild>
-                    <Button variant="ghost" size="icon" className="text-primary hover:bg-primary/5 rounded-full">
+                    <Button variant="ghost" size="icon" aria-label="Open menu" className="text-primary hover:bg-primary/5 rounded-full">
                       <Menu className="h-6 w-6" />
                     </Button>
                   </SheetTrigger>
