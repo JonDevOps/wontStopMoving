@@ -1,4 +1,4 @@
-import { initializeFirebase } from "@/firebase";
+import { ensureAppCheck, initializeFirebase } from "@/firebase";
 import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 
 /**
@@ -12,7 +12,8 @@ export async function uploadVerificationDocument(
   file: File
 ): Promise<string> {
   try {
-    const { storage } = initializeFirebase();
+    const { firebaseApp, storage } = initializeFirebase();
+    ensureAppCheck(firebaseApp);
     const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
     const storageRef = ref(storage, `verifications/${uid}/${docKey}_${Date.now()}_${safeName}`);
 

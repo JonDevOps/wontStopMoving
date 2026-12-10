@@ -2,7 +2,7 @@
 
 import { firebaseConfig } from '@/firebase/config';
 import { initializeApp, getApps, getApp, FirebaseApp } from 'firebase/app';
-import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
+import { ensureAppCheckForPath } from '@/firebase/app-check';
 import {
   browserLocalPersistence, browserSessionPersistence, connectAuthEmulator, getAuth, indexedDBLocalPersistence, initializeAuth,
   type Auth,
@@ -40,7 +40,6 @@ export function initializeFirebase() {
 // Local development against the Firebase emulators (`npm run dev:local`).
 // Never set in production, so live builds always talk to the real project.
 const USE_EMULATORS = process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATORS === 'true';
-const APP_CHECK_SITE_KEY = process.env.NEXT_PUBLIC_FIREBASE_APP_CHECK_SITE_KEY;
 let emulatorsConnected = false;
 
 /**
@@ -60,13 +59,9 @@ function authFor(firebaseApp: FirebaseApp): Auth {
 }
 
 export function getSdks(firebaseApp: FirebaseApp) {
-  if (APP_CHECK_SITE_KEY && !USE_EMULATORS && typeof window !== 'undefined' &&
-      window.location.hostname === 'wontstopmoving.com') {
-    initializeAppCheck(firebaseApp, {
-      provider: new ReCaptchaEnterpriseProvider(APP_CHECK_SITE_KEY),
-      isTokenAutoRefreshEnabled: true,
-    });
-  }
+  // Marketing pages defer App Check (and its reCAPTCHA script) until a
+  // Firestore or Storage hook runs; see src/firebase/app-check.ts.
+  if (typeof window !== 'undefined') ensureAppCheckForPath(firebaseApp, window.location.pathname);
   const auth = authFor(firebaseApp);
   const connectNow = USE_EMULATORS && !emulatorsConnected && typeof window !== 'undefined';
   // Long polling works through the dev server's proxy; streaming may not.
@@ -87,6 +82,7 @@ export function getSdks(firebaseApp: FirebaseApp) {
 }
 
 export * from './provider';
+export { ensureAppCheck } from './app-check';
 export * from './client-provider';
 export * from './firestore/use-collection';
 export * from './firestore/use-doc';
