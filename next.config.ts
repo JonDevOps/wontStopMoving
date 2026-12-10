@@ -3,7 +3,8 @@ import { CONTENT_SIGNAL, HOME_DISCOVERY_LINKS } from './src/lib/agent-discovery'
 
 // Next.js hydration uses inline scripts on cached pages. The production
 // script policy limits external scripts and disallows eval without a nonce.
-const scriptSource = "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://apis.google.com https://www.google.com https://www.gstatic.com";
+// Cloudflare injects its Web Analytics beacon from static.cloudflareinsights.com.
+const scriptSource = "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://apis.google.com https://www.google.com https://www.gstatic.com https://static.cloudflareinsights.com";
 const enforcedPolicy = ["frame-ancestors 'none'", "object-src 'none'", "base-uri 'self'"];
 if (process.env.NODE_ENV === 'production') enforcedPolicy.push(scriptSource);
 
@@ -14,7 +15,7 @@ const candidatePolicy = [
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' data: https://fonts.gstatic.com",
   "img-src 'self' data: blob: https:",
-  "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.google-analytics.com https://www.googletagmanager.com",
+  "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.google-analytics.com https://www.googletagmanager.com https://cloudflareinsights.com",
   "frame-src 'self' https://*.firebaseapp.com https://www.google.com https://recaptcha.google.com",
   "frame-ancestors 'none'",
   "object-src 'none'",
