@@ -37,8 +37,8 @@ export async function notifyNewLead(quoteId: string) {
     }
     await enqueueEmail(`lead-alert:${quoteId}`, {
       category: 'lead', referenceId: quoteId, to: process.env.ADMIN_NOTIFICATION_EMAIL || 'jonathan@w3develops.org',
-      subject: `New lead: ${q.name || 'Customer'}, $${total.toLocaleString()} ${size}`,
-      text: `New quote request. Call within 5 minutes.\n\nName: ${q.name || '—'}\nPhone: ${q.phone || '—'}\nEmail: ${q.email || '—'}\nMove: ${size}, ${route}\nDate: ${q.moveDate || 'not set'}\nEstimate: $${total.toLocaleString()}\n\nOpen the lead inbox:\n${ORIGIN}/dashboard/admin/leads\n\nWont Stop Moving`,
+      subject: 'New lead: move quote request',
+      text: `A customer requested a moving quote. Open the signed-in quote to review the details and prepare a reply.\n\n${ORIGIN}/dashboard/admin/quotes/${encodeURIComponent(quoteId)}\n\nWont Stop Moving`,
     });
     await ref.update({ leadNotifiedAt: FieldValue.serverTimestamp() });
     if (q.customerId) await queueInformationalText(`quote-ack:${quoteId}`, `user:${q.customerId}`, {kind:'quote',id:quoteId}, 'WontStopMoving: Your moving quote request has been received. Review it at https://wontstopmoving.com/dashboard/customer/quotes. Reply HELP for assistance or STOP to opt out.');

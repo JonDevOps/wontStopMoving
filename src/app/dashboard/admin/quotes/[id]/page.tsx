@@ -17,6 +17,7 @@ import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import { calculateMoveTotal, isMoveTier, MOVE_TIERS, type MoveTier } from "@/lib/pricing";
 import { customQuoteTotal, customQuotePricingText } from '@/lib/custom-quotes';
+import { QuoteRequestSummary } from '@/components/dashboard/quote-request-summary';
 
 function QuoteReviewContent({ id }: { id: string }) {
   const { toast } = useToast();
@@ -178,7 +179,9 @@ function QuoteReviewContent({ id }: { id: string }) {
             </Card>
           )}
 
-          <Card className="border-none shadow-sm">
+          {!quote.isCustomQuote && <QuoteRequestSummary key={id} quote={quote} details={details} submitted={quote.createdAt ? format(quote.createdAt.toDate(), "MMMM d, yyyy 'at' h:mm a") : undefined} />}
+
+          {quote.isCustomQuote && <Card className="border-none shadow-sm">
             <CardHeader className="border-b border-gray-50">
               <CardTitle className="text-sm font-black tracking-widest uppercase text-muted-foreground flex items-center gap-2">
                 <Truck className="h-4 w-4 text-accent" />
@@ -221,7 +224,7 @@ function QuoteReviewContent({ id }: { id: string }) {
                 </div>
               </div>
             </CardContent>
-          </Card>
+          </Card>}
 
           <Card className="border-none shadow-sm">
             <CardHeader className="border-b border-gray-50">
@@ -239,7 +242,7 @@ function QuoteReviewContent({ id }: { id: string }) {
                 )}
               </div>
 
-              {quote.specialItems && (
+              {quote.isCustomQuote && quote.specialItems && (
                 <div className="space-y-2 pt-4">
                   <p className="text-[10px] font-black text-muted-foreground uppercase tracking-widest">Special Handling Instructions</p>
                   <div className="p-4 bg-gray-50 rounded-xl border border-gray-100 text-sm font-medium text-primary italic">
