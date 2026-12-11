@@ -2,10 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { deleteApp, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
-import { getFirestore } from 'firebase-admin/firestore';
+import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { firebaseConfig } from '../../src/firebase/config';
 
-async function signInStaff(page: Page, role: 'admin' | 'employee') {
+async function signInPortal(page: Page, role: 'admin' | 'employee' | 'customer', seed?: (db: Firestore) => Promise<unknown>) {
   const projectId = 'demo-wsm';
   for (const host of [process.env.FIRESTORE_EMULATOR_HOST, process.env.FIREBASE_AUTH_EMULATOR_HOST]) {
     if (!host || !/^127\.0\.0\.1:\d+$/.test(host)) throw new Error('Staff smoke tests require loopback Firebase emulators.');
@@ -19,7 +19,10 @@ async function signInStaff(page: Page, role: 'admin' | 'employee') {
   const databases = [getFirestore(app), getFirestore(browserApp)];
   try {
     const { uid } = await getAuth(app).createUser({ email, password, emailVerified: true });
-    await Promise.all(databases.map(db => db.doc(`users/${uid}`).set({ role, email, name: 'Staff fixture' })));
+    await Promise.all(databases.map(async db => {
+      await db.doc(`users/${uid}`).set({ role, email, name: 'Portal fixture' });
+      await seed?.(db);
+    }));
   } finally {
     await Promise.all(databases.map(db => db.terminate()));
     await Promise.all([deleteApp(app), deleteApp(browserApp)]);
@@ -28,7 +31,7 @@ async function signInStaff(page: Page, role: 'admin' | 'employee') {
   await page.route('https://identitytoolkit.googleapis.com/**', route => route.abort());
   await page.route('https://firestore.googleapis.com/**', route => route.abort());
   await page.goto('/login');
-  const portal = role === 'admin' ? 'Admin' : 'Employee';
+  const portal = { admin: 'Admin', employee: 'Employee', customer: 'Customer' }[role];
   await page.getByRole('button', { name: `${portal} Sign In`, exact: true }).click();
   await page.getByLabel('Email Address').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
@@ -39,7 +42,7 @@ async function signInStaff(page: Page, role: 'admin' | 'employee') {
 }
 
 test('admin dashboard keeps sidebar scroll and highlights the current page @mobile', async ({ page, isMobile }) => {
-  await signInStaff(page, 'admin');
+  await signInPortal(page, 'admin');
   const openMenu = page.getByRole('button', { name: 'Open admin dashboard menu' });
   const nav = page.getByRole('navigation', { name: 'Admin dashboard' });
   if (isMobile) await openMenu.click();
@@ -99,7 +102,7 @@ test('admin dashboard keeps sidebar scroll and highlights the current page @mobi
 });
 
 test('employees retain access to staff lookup through either URL', async ({ page }) => {
-  await signInStaff(page, 'employee');
+  await signInPortal(page, 'employee');
   for (const path of ['/dashboard/employee/lookup', '/dashboard/admin/lookup']) {
     await page.goto(path);
     await expect(page.getByRole('heading', { name: 'Look up an account' })).toBeVisible();
@@ -109,4 +112,71 @@ test('employees retain access to staff lookup through either URL', async ({ page
   }
   await page.goto('/dashboard/admin/phone');
   await expect(page).toHaveURL(/\/dashboard\/employee$/);
+});
+
+test('staff can review old and new quote requests, edit a draft and copy it', async ({ page, browser }) => {
+  const legacyPath = `/dashboard/admin/quotes/legacy-${randomUUID()}`;
+  const legacyId = legacyPath.split('/').at(-1);
+  await signInPortal(page, 'customer', db => db.doc(`quotes/${legacyId}`).set({
+    customerId: 'different-customer', name: 'Legacy fixture', status: 'new', pickupZip: '94110',
+    details: JSON.stringify({ dropoffAddress: '456 Local Ave, 94607', moveSize: '2br' }),
+  }));
+  await page.goto(legacyPath);
+  await expect(page).toHaveURL(/\/dashboard\/customer$/);
+  await expect(page.getByRole('heading', { name: 'Quote request summary' })).toHaveCount(0);
+
+  let quoteId: string | undefined;
+  await page.route('**/api/leads/new', async route => {
+    quoteId = route.request().postDataJSON().quoteId;
+    await route.fulfill({ json: { notified: false } });
+  });
+  await page.route('**/api/distance?*', route => route.fulfill({ json: { miles: 10 } }));
+  await page.goto('/quote');
+  const next = page.getByRole('button', { name: 'Next' });
+  await page.getByLabel('Pickup Zip Code').fill('94110');
+  await page.getByLabel('Dropoff Zip Code').fill('94607');
+  await page.getByLabel('Move Date').fill('2030-06-15');
+  await next.click();
+  await page.getByLabel('Inventory and special items').fill('Sofa and 10 boxes');
+  await next.click();
+  await next.click();
+  await page.getByLabel('Phone Number').fill('4155550100');
+  await page.getByLabel('Pickup street address').fill('123 Pickup St');
+  await page.getByLabel('Pickup stairs or elevator').fill('Ground floor');
+  await page.getByLabel('Drop-off street address').fill('456 Drop-off Ave');
+  await page.getByLabel('Additional stops').fill('789 Storage Way, 94612\n100 Donation Rd, 94609');
+  await next.click();
+  await expect(page.getByText('Ground floor', { exact: true })).toBeVisible();
+  await page.locator('#quote-terms').check();
+  await page.getByRole('button', { name: 'Submit Request' }).click();
+  await expect(page.getByRole('heading', { name: 'Estimate Ready!' })).toBeVisible();
+  expect(quoteId).toBeTruthy();
+
+  const admin = await browser.newContext({ baseURL: new URL(page.url()).origin, permissions: ['clipboard-read', 'clipboard-write'] });
+  try {
+    const adminPage = await admin.newPage();
+    // This context is separate from the customer session.
+    await signInPortal(adminPage, 'admin');
+    await adminPage.goto(legacyPath);
+    await expect(adminPage.getByRole('heading', { name: 'Quote request summary' })).toBeVisible();
+    await expect(adminPage.getByText('ZIP 94110', { exact: true })).toBeVisible();
+    await expect(adminPage.getByText('456 Local Ave, 94607', { exact: true })).toBeVisible();
+    const draft = adminPage.getByLabel('Reply draft');
+    await expect(draft).toHaveValue(/What is the full pickup address/);
+    expect(await draft.inputValue()).not.toContain('What is the full drop-off address');
+
+    await adminPage.goto(`/dashboard/admin/quotes/${quoteId}`);
+    await expect(adminPage.getByText('Ground floor', { exact: true })).toBeVisible();
+    await expect(adminPage.getByText('Sofa and 10 boxes', { exact: true })).toBeVisible();
+    await expect(adminPage.getByText(/789 Storage Way[\s\S]*100 Donation Rd/)).toBeVisible();
+    await expect(adminPage.getByText('Needs confirmation', { exact: true })).toHaveCount(1);
+    await expect(draft).toHaveValue(/stairs or an elevator at drop-off/);
+    expect(await draft.inputValue()).not.toContain('stairs or an elevator at pickup');
+    await draft.fill('Can you confirm the elevator at drop-off?');
+    await adminPage.getByRole('button', { name: 'Copy reply' }).click();
+    await expect(adminPage.getByText('Reply copied', { exact: true })).toBeVisible();
+    expect(await adminPage.evaluate(() => navigator.clipboard.readText())).toBe('Can you confirm the elevator at drop-off?');
+  } finally {
+    await admin.close();
+  }
 });

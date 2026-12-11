@@ -688,7 +688,9 @@ test('new quotes alert the team once; the lead inbox tracks contact, loss and re
   const outbox = (await db.collection('emailOutbox').where('referenceId', '==', 'test-lead-1').get()).docs.map(d => d.data());
   assert.equal(outbox.length, 2);
   assert.ok(outbox.some(m => m.to === 'test-customer@example.com' && m.subject.includes('estimate')));
-  assert.ok(outbox.some(m => m.to === 'admin-alerts@example.com' && m.subject.startsWith('New lead')));
+  const staffAlert = outbox.find(m => m.to === 'admin-alerts@example.com');
+  assert.match(staffAlert?.text ?? '', /\/dashboard\/admin\/quotes\/test-lead-1/);
+  assert.doesNotMatch(`${staffAlert?.subject}\n${staffAlert?.text}`, /Lee Lead|test-customer@example.com|555-0101|75201|10001/);
 
   const inbox = async () => (await (await fetch(`${base}/api/admin/leads`, { headers: { Authorization: `Bearer ${adminToken}` } })).json());
   assert.equal((await fetch(`${base}/api/admin/leads`, { headers: { Authorization: `Bearer ${customerToken}` } })).status, 403);

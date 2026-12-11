@@ -52,6 +52,9 @@ const formSchema = z.object({
   moveDate: z.string().min(1, "Select a date"),
   moveSize: z.string().min(1, "Select move size"),
   specialItems: z.string().optional(),
+  pickupAccess: z.string().trim().max(240).optional(),
+  dropoffAccess: z.string().trim().max(240).optional(),
+  additionalStops: z.string().trim().max(600).optional(),
   // Add-ons
   packingService: z.boolean().default(false),
   cratingService: z.boolean().default(false),
@@ -244,6 +247,9 @@ export function QuoteForm({ providerId, initialSize }: { providerId?: string; in
           moveDate: data.moveDate,
           moveSize: data.moveSize,
           specialItems: data.specialItems,
+          pickupAccess: data.pickupAccess,
+          dropoffAccess: data.dropoffAccess,
+          additionalStops: data.additionalStops,
           isStudent: data.isStudent,
           isMilitary: data.isMilitary,
           isSenior: data.isSenior,
@@ -287,7 +293,8 @@ export function QuoteForm({ providerId, initialSize }: { providerId?: string; in
     } else if (step === 2) {
       fieldsToValidate = ["moveSize"];
     } else if (step === 4) {
-      fieldsToValidate = user ? ["name", "phone", "email", "pickupAddress", "dropoffAddress"] : ["name", "phone", "email", "pickupAddress", "dropoffAddress", "password"];
+      fieldsToValidate = ["name", "phone", "email", "pickupAddress", "dropoffAddress", "pickupAccess", "dropoffAccess", "additionalStops"];
+      if (!user) fieldsToValidate.push("password");
     }
 
     if (fieldsToValidate.length > 0) {
@@ -425,11 +432,11 @@ export function QuoteForm({ providerId, initialSize }: { providerId?: string; in
                 </Select>
               </div>
               <div className="space-y-2">
-                <Label htmlFor="specialItems">Special Items (Optional)</Label>
+                <Label htmlFor="specialItems">Inventory and special items (optional)</Label>
                 <Textarea 
                   id="specialItems" 
                   {...register("specialItems")} 
-                  placeholder="Piano, Pool Table, Fine Art, Gun Safe, etc." 
+                  placeholder="For example, a sofa, two beds, 20 boxes, and a piano"
                   className="min-h-[120px] border-gray-200"
                 />
               </div>
@@ -508,12 +515,21 @@ export function QuoteForm({ providerId, initialSize }: { providerId?: string; in
                   <Label htmlFor="pickupAddress">Pickup street address</Label>
                   <Input id="pickupAddress" autoComplete="street-address" {...register("pickupAddress")} placeholder={`123 Main St, Apt 4 (${watch("pickupZip") || "ZIP"})`} className="h-12" />
                   {errors.pickupAddress && <p className="text-xs text-destructive font-bold">{errors.pickupAddress.message}</p>}
+                  <Label htmlFor="pickupAccess">Pickup stairs or elevator (optional)</Label>
+                  <Input id="pickupAccess" {...register("pickupAccess")} maxLength={240} placeholder="For example, ground floor" />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="dropoffAddress">Drop-off street address</Label>
                   <Input id="dropoffAddress" {...register("dropoffAddress")} placeholder={`456 Oak Ave (${watch("dropoffZip") || "ZIP"})`} className="h-12" />
                   {errors.dropoffAddress && <p className="text-xs text-destructive font-bold">{errors.dropoffAddress.message}</p>}
+                  <Label htmlFor="dropoffAccess">Drop-off stairs or elevator (optional)</Label>
+                  <Input id="dropoffAccess" {...register("dropoffAccess")} maxLength={240} placeholder="For example, two flights of stairs" />
                 </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="additionalStops">Additional stops (optional)</Label>
+                <Textarea id="additionalStops" {...register("additionalStops")} maxLength={600} rows={3} placeholder="List stops in order, one address per line" />
               </div>
 
               {!user && (
@@ -592,11 +608,18 @@ export function QuoteForm({ providerId, initialSize }: { providerId?: string; in
                 <div className="space-y-1">
                   <p className="text-muted-foreground uppercase text-[10px] font-bold tracking-widest">From</p>
                   <p className="font-bold text-primary">{watch("pickupAddress") ? `${watch("pickupAddress")}, ` : ""}{watch("pickupZip")}</p>
+                  {watch("pickupAccess") && <p>{watch("pickupAccess")}</p>}
                 </div>
                 <div className="space-y-1">
                   <p className="text-muted-foreground uppercase text-[10px] font-bold tracking-widest">To</p>
                   <p className="font-bold text-primary">{watch("dropoffAddress") ? `${watch("dropoffAddress")}, ` : ""}{watch("dropoffZip")}</p>
+                  {watch("dropoffAccess") && <p>{watch("dropoffAccess")}</p>}
                 </div>
+                {watch("additionalStops") && <div className="col-span-2 space-y-1">
+                  <p className="text-muted-foreground uppercase text-[10px] font-bold tracking-widest">Additional stops</p>
+                  <p className="whitespace-pre-line break-words">{watch("additionalStops")}</p>
+                  <p className="text-sm text-muted-foreground">The instant estimate covers the pickup and drop-off. Our team will confirm pricing for any additional stops.</p>
+                </div>}
                 <div className="space-y-1">
                   <p className="text-muted-foreground uppercase text-[10px] font-bold tracking-widest">Date</p>
                   <p className="font-bold text-primary">{watch("moveDate")}</p>

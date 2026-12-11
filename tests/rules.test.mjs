@@ -229,6 +229,9 @@ test('quotes: only for yourself, starting as new; no reassigning or status chang
   await assertFails(addDoc(collection(as('prov'), 'quotes'), { customerId: 'cust', status: 'new' }));
   await assertFails(setDoc(doc(as('cust'), 'quotes/q1'), { customerId: 'cust', status: 'processed' }));
   await assertSucceeds(setDoc(doc(as('cust'), 'quotes/q1'), { customerId: 'cust', status: 'new', moveSize: '2br', termsAcceptance: termsAcceptance('cust', 'quote', serverTimestamp()) }));
+  await assertSucceeds(getDoc(doc(as('boss'), 'quotes/q1')));
+  await assertFails(getDoc(doc(as('prov'), 'quotes/q1')));
+  await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'quotes/q1')));
   await assertSucceeds(updateDoc(doc(as('cust'), 'quotes/q1'), { moveSize: '3br' }));
   await assertFails(updateDoc(doc(as('cust'), 'quotes/q1'), { status: 'processed' }));
   // Lead tracking is server-only: customers can't mark their own lead contacted, assigned or lost.
