@@ -5,7 +5,9 @@ import { FirebaseApp } from 'firebase/app';
 import { Firestore } from 'firebase/firestore';
 import { Auth, User, onAuthStateChanged } from 'firebase/auth';
 import { FirebaseStorage } from 'firebase/storage';
+import { usePathname } from 'next/navigation';
 import { FirebaseErrorListener } from '@/components/FirebaseErrorListener'
+import { ensureAppCheck, ensureAppCheckForPath } from '@/firebase/app-check';
 
 interface FirebaseProviderProps {
   children: ReactNode;
@@ -94,6 +96,13 @@ export const FirebaseProvider: React.FC<FirebaseProviderProps> = ({
     return () => unsubscribe(); // Cleanup
   }, [auth]); // Depends on the auth instance
 
+  // Client-side navigation from a marketing page to login, booking, quote or
+  // the dashboard starts App Check before anything there can be submitted.
+  const pathname = usePathname();
+  useEffect(() => {
+    if (firebaseApp && pathname) ensureAppCheckForPath(firebaseApp, pathname);
+  }, [firebaseApp, pathname]);
+
   // Memoize the context value
   const contextValue = useMemo((): FirebaseContextState => {
     const servicesAvailable = !!(firebaseApp && firestore && auth && storage);
@@ -151,13 +160,16 @@ export const useAuth = (): Auth => {
 
 /** Hook to access Firestore instance. */
 export const useFirestore = (): Firestore => {
-  const { firestore } = useFirebase();
+  const { firebaseApp, firestore } = useFirebase();
+  // Runs during render, before the caller's effects or handlers can query.
+  ensureAppCheck(firebaseApp);
   return firestore;
 };
 
 /** Hook to access Firebase Storage instance. */
 export const useStorage = (): FirebaseStorage => {
-  const { storage } = useFirebase();
+  const { firebaseApp, storage } = useFirebase();
+  ensureAppCheck(firebaseApp);
   return storage;
 };
 

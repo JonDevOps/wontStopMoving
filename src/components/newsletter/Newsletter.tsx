@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
 import { getApp } from 'firebase/app';
 import type { User } from 'firebase/auth';
 import { getFunctions, httpsCallable } from 'firebase/functions';
+import { ensureAppCheck } from '@/firebase/app-check';
 import './newsletter.css';
 
 type Campaign = {id: string; subject: string; text: string; audiences: string[]; status: string; version: number};
@@ -24,6 +25,7 @@ const resultLabels: Record<string, string> = {
 };
 
 async function call<T>(region: string, name: string, request: Record<string, unknown>) {
+  ensureAppCheck(getApp());
   const result = await httpsCallable<Record<string, unknown>, T>(getFunctions(getApp(), region), name)(request);
   return result.data;
 }
