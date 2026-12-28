@@ -3,7 +3,7 @@ import { filterMovers, sortMovers, US_STATES } from '@/lib/registry';
 import { errorResponse, HttpError, requireRole } from '@/lib/server/auth';
 import { adminDb } from '@/lib/server/firebase-admin';
 import { enrichmentFor } from '@/lib/server/registry-enrich';
-import { FILING_SOURCES, filingDate, legalNameKey } from '@/lib/state-filings';
+import { FILING_SOURCES, filingDate, legalNameKey, needsFilingReview } from '@/lib/state-filings';
 import { loadStateFilings, loadState } from '@/lib/server/registry-store';
 import { matchedFormation, SOS_FREE_STATES, sosSearchUrl } from '@/lib/server/sos';
 import { docIdForAudit } from '@/lib/server/site-audit-store';
@@ -30,6 +30,7 @@ export interface RegistryProspectPage {
   stateRegistryUrl: string;
   filingsImportedAt: string | null;
   matchedFormations: number;
+  filingsToReview: number;
 }
 
 export async function GET(req: Request) {
@@ -47,14 +48,17 @@ export async function GET(req: Request) {
     const source = FILING_SOURCES[state];
     const index = source ? await loadStateFilings(state).catch(() => null) : null;
     const dates = new Map<string, string>();
+    const review = new Set<string>();
     if (index) {
       for (const mover of movers) {
         const filing = index.dates[mover.dot];
         if (filing?.name === legalNameKey(mover.name) && typeof filing.formed === 'string' && filingDate(filing.formed)) {
           dates.set(mover.dot, filing.formed);
+          if (needsFilingReview(filing.formed, mover.added)) review.add(mover.dot);
         }
       }
-      if (params.get('filings') === 'matched') movers = movers.filter(mover => dates.has(mover.dot));
+      if (params.get('filings') === 'review') movers = movers.filter(mover => review.has(mover.dot));
+      else if (params.get('filings') === 'matched') movers = movers.filter(mover => dates.has(mover.dot));
       // Sort before pagination. Ties and unknown dates keep the FMCSA order.
       if (params.get('sort') === 'formation') {
         movers.sort((a, b) => (dates.get(b.dot) || '').localeCompare(dates.get(a.dot) || ''));
@@ -104,7 +108,7 @@ export async function GET(req: Request) {
     });
 
     return NextResponse.json({
-      rows, page, pages, total, filingsImportedAt: index?.importedAt ?? null, matchedFormations: dates.size,
+      rows, page, pages, total, filingsImportedAt: index?.importedAt ?? null, matchedFormations: dates.size, filingsToReview: review.size,
       formationLookupAvailable: SOS_FREE_STATES.includes(state), stateRegistryUrl: sosSearchUrl(state),
     } satisfies RegistryProspectPage, {
       headers: { 'Cache-Control': 'private, no-store' },

@@ -2844,6 +2844,8 @@ test('Iowa joins only unique domestic legal names and sorts across pages without
     add_date: `202401${String(30 - i).padStart(2, '0')}`, email_address: i === 20 ? 'info@movers.example' : '',
   }));
   raw[5].legal_name = raw[4].legal_name;
+  raw[20].add_date = '20220120'; // State filing a day later, federal record has a site.
+  raw[21].add_date = '20220122'; // Same day.
   const movers = raw.map(r => ({ ...toMover(r, undefined, () => null), likelyMover: true }));
   movers[6].name = 'Changed Name LLC';
   const store = (path, data) => writeFileSync(join(dir, path), gzipSync(JSON.stringify(data)));
@@ -2879,7 +2881,13 @@ test('Iowa joins only unique domestic legal names and sorts across pages without
   assert.deepEqual(matched.rows.map(r => r.dot), ['82021', '82000']);
   assert.deepEqual(sorted.rows.slice(0, 4).map(r => r.dot), ['82021', '82020', '82000', '82001']);
   assert.equal(sorted.rows[0].formationSource, 'Iowa Secretary of State');
-  assert.equal(sorted.rows[0].fmcsaAdded, '2024-01-09');
+  assert.equal(sorted.rows[0].fmcsaAdded, '2022-01-22');
+  assert.equal(sorted.filingsToReview, 1);
+  const flagged = await list('filings=review&page=2');
+  assert.equal(flagged.page, 1);
+  assert.equal(flagged.matchedFormations, 3);
+  assert.deepEqual(flagged.rows.map(r => r.dot), ['82020']);
+  assert.equal((await list('filings=review&site=missing')).total, 0);
   const missing = await list('sort=formation&site=missing');
   assert.equal(missing.rows[1].dot, '82000');
   store(path, { ...index, importedAt: '2001-01-01T00:00:00Z' });
@@ -2933,6 +2941,8 @@ test('Alaska imports only local companies in good standing, with no agents, trad
 test('state portal imports use only projected fields, guard against truncation, and reject foreign or ambiguous names', async () => {
   const { matchFilings, publicFilings } = await import('../scripts/registry-filings.mjs');
   const scenarios = {
+    TX: { taxpayer_name: 'name', secretary_of_state_sos_or_coa_file_number: 'id', sos_charter_date: 'date',
+      taxpayer_organizational_type: 'CT', record_type_code: 'U', sos_status_code: 'A', right_to_transact_business_code: 'A' },
     CO: { entityname: 'name', entityid: 'id', entityformdate: 'date', jurisdictonofformation: 'CO', entitystatus: 'Good Standing' },
     CT: { name: 'name', id: 'id', date_registration: 'date', citizenship: 'Domestic', status: 'Active' },
     NY: { current_entity_name: 'name', dos_id: 'id', initial_dos_filing_date: 'date', jurisdiction: 'New York', entity_type: 'DOMESTIC BUSINESS CORPORATION' },
@@ -2964,4 +2974,36 @@ test('state portal imports use only projected fields, guard against truncation, 
     await assert.rejects(publicFilings(state, async () => ({ok: false, status: 503})), /503/);
   }
   await assert.rejects(publicFilings('../other'), /Unsupported/);
+});
+
+test('Texas charter dates require an active domestic file, exact legal name and complete lookup', async t => {
+  const { needsFilingReview } = await import('../src/lib/state-filings.ts');
+  const mover = { state: 'TX', name: 'Fixture Moving LLC', dba: 'Another Name' };
+  const company = { taxpayer_name: 'FIXTURE MOVING, LLC', secretary_of_state_sos_or_coa_file_number: '101',
+    sos_charter_date: '2024-02-29T00:00:00.000', taxpayer_organizational_type: 'CL',
+    record_type_code: 'U', sos_status_code: 'A', right_to_transact_business_code: 'A' };
+  let rows = [company];
+  t.mock.method(globalThis, 'fetch', async input => {
+    const url = new URL(input);
+    assert.equal(url.hostname, 'data.texas.gov');
+    assert.match(url.searchParams.get('$where'), /'FIXTURE MOVING%'/);
+    assert.doesNotMatch(url.searchParams.get('$select'), /address|agent|phone|email/i);
+    return Response.json(rows);
+  });
+  const lookup = async () => matchedFormation(mover, await lookupSos('TX', [mover.name])).formed;
+  assert.equal(await lookup(), '2024-02-29');
+  const { best } = await lookupSos('TX', [mover.name]);
+  assert.equal(matchedFormation(mover, { best: { ...best, source: 'legacy cache' } }).formed, null);
+  for (const change of [{ taxpayer_organizational_type: 'CI' }, { record_type_code: 'V' }, { record_type_code: 'X' },
+    { sos_status_code: 'D' }, { right_to_transact_business_code: 'F' }, { taxpayer_name: 'Fixture Moving Inc' },
+    { taxpayer_name: mover.dba }, { secretary_of_state_sos_or_coa_file_number: '' }]) {
+    rows = [{ ...company, ...change }];
+    assert.equal(await lookup(), null);
+  }
+  rows = Array(12).fill(company);
+  assert.equal(await lookup(), null);
+  assert.equal(needsFilingReview('2024-02-29', '2024-02-28'), true);
+  for (const added of ['', '2023-02-29', '2024-02-29', '2024-03-01']) {
+    assert.equal(needsFilingReview('2024-02-29', added), false);
+  }
 });

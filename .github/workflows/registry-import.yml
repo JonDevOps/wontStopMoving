@@ -116,7 +116,7 @@ jobs:
         run: |
           set -euo pipefail
           failed=0
-          for state in CO CT NY OR PA; do
+          for state in CO CT NY OR PA TX; do
             node scripts/registry-import.mjs filings --state "$state" || failed=1
           done
           exit "$failed"
