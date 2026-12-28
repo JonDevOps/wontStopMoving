@@ -481,3 +481,40 @@ test('admin combines website and automatic filing filters, then switches to indi
   await expect(page.getByLabel('Only movers with matched formation dates')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Check state filing for Fixture mover' })).toBeVisible();
 });
+
+test('admin reviews recommended prospects, filters known websites and returns to the full list @mobile', async ({ page }) => {
+  await signInPortal(page, 'admin');
+  await page.route('**/api/admin/site-audit/prospects?*', route => {
+    const params = new URL(route.request().url()).searchParams;
+    const recommended = params.get('view') === 'recommended';
+    const texas = params.get('state') === 'TX';
+    const missing = params.get('site') === 'missing';
+    return route.fulfill({ json: {
+      page: 1, pages: 1, total: 1, formationLookupAvailable: texas, matchedFormations: texas ? 1 : 0,
+      filingsImportedAt: texas ? '2026-12-01T00:00:00Z' : null, stateRegistryUrl: 'https://example.com/',
+      rows: [{ dot: '9899901', name: recommended ? 'Suggested mover' : 'Full list mover', city: 'Fixture',
+        fmcsaAdded: '2026-10-02', formed: texas ? '2026-09-01' : null,
+        recommendation: recommended ? (texas ? (missing ? 'both' : 'recent') : 'missing') : undefined,
+        website: texas && !missing ? 'https://fixture.example' : null, audit: null }],
+    } });
+  });
+  await page.goto('/dashboard/admin/site-audit');
+  const state = page.getByRole('combobox', { name: 'State', exact: true });
+  const view = page.getByRole('combobox', { name: 'View', exact: true });
+  await state.selectOption('TX');
+  await expect(page.getByRole('link', { name: 'Full list mover' })).toBeVisible();
+  await view.selectOption('recommended');
+  const suggestion = page.getByRole('row').filter({ hasText: 'Suggested mover' });
+  await expect(suggestion).toContainText('Recent formation');
+  await expect(suggestion).toContainText('https://fixture.example');
+  await expect(page.getByRole('columnheader', { name: 'Why recommended' })).toBeVisible();
+  await page.getByLabel('Only movers with no known website').check();
+  await expect(suggestion).toContainText('Recent formation and no known website');
+  await expect(suggestion).not.toContainText('https://fixture.example');
+  await state.selectOption('WY');
+  await expect(page.getByText(/newest FMCSA registrations first/)).toBeVisible();
+  await expect(suggestion).not.toContainText('Recent formation');
+  await view.selectOption('all');
+  await expect(page.getByRole('link', { name: 'Full list mover' })).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: 'Why recommended' })).toHaveCount(0);
+});

@@ -4,6 +4,18 @@ In **Admin → Site Audit → Mover outreach prospects**, choose a state. The in
 
 Use **Only state filings after FMCSA registration** to check unusual timelines. The count covers automatic matches across all pages for the current state and website filter. Individual lookups can show the same warning without changing the count. A business may have reorganized or share a name with an older carrier. Compare its legal name, location and USDOT number with the official records before treating it as newly formed. Missing dates and same-day filings do not trigger a warning.
 
+## Recommended prospects
+
+Choose **Recommended** in the View menu to get an unaudited list in any state, D.C. or Puerto Rico. The reason for each recommendation appears in the last column. A known website can come from an email domain or an earlier saved website check. Verify ownership and check for a website before reaching out.
+
+1. Show automatic formation matches from the last 365 calendar days including today (UTC) with no known website first.
+2. Show other recent matches next. **Only movers with no known website** hides this group.
+3. Show the remaining movers without known websites in newest FMCSA order. This also works without a fresh state file.
+
+The shortlist excludes automatic dates flagged for identity review and carriers with saved audits identified by USDOT. An unattributed audit also excludes the same website host. A shared host with a different reported USDOT does not count as a match. Individual lookups do not change the ranking. **All prospects** retains the original registry filter, including records where later research found a website.
+
+The admin-only request uses two field projections, each limited to 501 results. If more than 500 audits or 500 saved website matches are present, the server rejects the incomplete list and displays a notice. Use **All prospects** while reviewing a state-specific index. No external searches, messages, credentials, writes, or import changes are required. If the view misidentifies saved websites or breaks the original list, revert this change and verify All prospects and anonymous access.
+
 ## Coverage
 
 | Locations | What staff can do |

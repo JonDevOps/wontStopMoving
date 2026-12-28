@@ -3007,3 +3007,82 @@ test('Texas charter dates require an active domestic file, exact legal name and 
     assert.equal(needsFilingReview('2024-02-29', added), false);
   }
 });
+
+test('Recommended prospects use saved websites and audits before statewide ranking and pagination', async () => {
+  const { mkdirSync } = await import('node:fs');
+  const { docIdForAudit } = await import('@/lib/server/site-audit-store');
+  const dir = process.env.REGISTRY_LOCAL_DIR;
+  const day = age => new Date(Date.now() - age * 86400000).toISOString().slice(0, 10);
+  const movers = Array.from({ length: 32 }, (_, i) => ({
+    ...toMover(census({ dot_number: String(96000 + i), phy_state: 'TX', legal_name: `TEXAS TEST ${i} LLC`,
+      email_address: '', add_date: day(i).replaceAll('-', '') }), undefined, () => null),
+    likelyMover: true, site: '',
+  }));
+  const dates = {};
+  for (const [index, age] of [[0, 3], [1, 5], [2, 10], [3, 11], [4, 12], [5, 13], [6, 2],
+    [7, 365], [8, 10], [9, 11], [10, 12], [29, 364], [30, 90], [31, 60]]) {
+    dates[movers[index].dot] = { formed: day(age), name: movers[index].name };
+  }
+  const known = 'https://known.example';
+  for (const i of [7, 8, 9]) movers[i].site = i === 7 ? 'https://old.example' : known;
+  movers[10].site = 'https://unattributed.example';
+  const store = (path, data) => writeFileSync(join(dir, path), gzipSync(JSON.stringify(data)));
+  mkdirSync(join(dir, 'import/filings'), { recursive: true });
+  store('TX.json.gz', movers);
+  const saveDates = importedAt => store('import/filings/TX.json.gz', { importedAt, dates });
+  saveDates(new Date().toISOString());
+  await db.doc('siteAudits/dot-96000').set({ lastOutreachStatus: 'sent', usdot: 'USDOT #96031' });
+  await db.doc('siteAudits/host-prior').set({ usdot: 'USDOT #96001 • MC #912', url: 'https://prior.example' });
+  await db.doc('siteAudits/host-explicit').set({ dot: '96002', url: 'https://saved.example' });
+  await db.doc(`siteAudits/${docIdForAudit(known)}`).set({ usdot: 'USDOT #96008' });
+  await db.doc(`siteAudits/${docIdForAudit(movers[10].site)}`).set({ url: movers[10].site });
+  await db.doc('registryEnrichment/96003').set({ web: { site: 'https://enriched.example', notes: 'PRIVATE' } });
+  await db.doc('registryEnrichment/96011').set({ web: { site: 'https://older.example' } });
+  const list = (query = '', token = adminToken) => fetch(`${base}/api/admin/site-audit/prospects?state=TX&view=recommended&${query}`,
+    { headers: { Authorization: `Bearer ${token}` } });
+  assert.equal((await list('', customerToken)).status, 403);
+  const first = await (await list()).json();
+  assert.equal(first.total, 24);
+  assert.equal(first.pages, 2);
+  assert.equal(first.matchedFormations, 7);
+  assert.equal(first.filingsToReview, 0);
+  assert.deepEqual(first.rows.slice(0, 8).map(r => r.dot),
+    ['96004', '96005', '96031', '96030', '96029', '96003', '96009', '96012']);
+  assert.equal(first.rows[0].recommendation, 'both');
+  assert.equal(first.rows[5].recommendation, 'recent');
+  assert.equal(first.rows[5].website, 'https://enriched.example');
+  assert.equal(first.rows[7].recommendation, 'missing');
+  assert.doesNotMatch(JSON.stringify(first), /PRIVATE|prior\.example|saved\.example/);
+  const second = await (await list('page=2')).json();
+  assert.deepEqual(second.rows.map(r => r.dot), ['96025', '96026', '96027', '96028']);
+  const missing = await (await list('site=missing')).json();
+  assert.equal(missing.total, 22);
+  assert.ok(missing.rows.every(r => r.website === null && r.audit === null));
+  saveDates('2000-01-01T00:00:00Z');
+  const stale = await (await list()).json();
+  assert.equal(stale.filingsImportedAt, null);
+  assert.ok(stale.rows.every(r => !r.formed && r.recommendation === 'missing'));
+  assert.equal(stale.rows[0].dot, '96004');
+});
+
+test('Recommended fails closed on incomplete audit coverage without disabling the ordinary list', async () => {
+  const refs = Array.from({ length: 501 }, (_, i) => db.doc(`siteAudits/fixture-overflow-${i}`));
+  const batches = [refs.slice(0, 250), refs.slice(250)];
+  const list = view => fetch(`${base}/api/admin/site-audit/prospects?state=WY&view=${view}`,
+    { headers: { Authorization: `Bearer ${adminToken}` } });
+  try {
+    for (const group of batches) {
+      const batch = db.batch();
+      group.forEach(ref => batch.set(ref, { usdot: 'Not detected on page' }));
+      await batch.commit();
+    }
+    assert.equal((await list('recommended')).status, 503);
+    assert.equal((await list('all')).status, 200);
+  } finally {
+    for (const group of batches) {
+      const batch = db.batch();
+      group.forEach(ref => batch.delete(ref));
+      await batch.commit();
+    }
+  }
+});
