@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAuth } from '@/firebase';
 import { apiFetch } from '@/lib/api-client';
-import { FILING_SOURCES } from '@/lib/state-filings';
+import { FILING_SOURCES, needsFilingReview } from '@/lib/state-filings';
 import { US_STATES } from '@/lib/registry';
 import type { RegistryProspect, RegistryProspectPage } from '@/app/api/admin/site-audit/prospects/route';
 
@@ -18,6 +18,7 @@ export function RegistryProspects() {
   const [noRegistrySite, setNoRegistrySite] = useState(false);
   const [newestFormations, setNewestFormations] = useState(false);
   const [matchedOnly, setMatchedOnly] = useState(false);
+  const [reviewOnly, setReviewOnly] = useState(false);
   const source = FILING_SOURCES[state];
   const [page, setPage] = useState(1);
   const [result, setResult] = useState<RegistryProspectPage | null>(null);
@@ -30,13 +31,14 @@ export function RegistryProspects() {
     if (!state) return;
     let current = true;
     const params = new URLSearchParams({ state, page: String(page), site: noRegistrySite ? 'missing' : 'all' });
-    if (matchedOnly) params.set('filings', 'matched');
+    if (reviewOnly) params.set('filings', 'review');
+    else if (matchedOnly) params.set('filings', 'matched');
     if (newestFormations) params.set('sort', 'formation');
     void apiFetch<RegistryProspectPage>(auth, `/api/admin/site-audit/prospects?${params}`)
       .then(data => { if (current) setResult(data); })
       .catch(err => { if (current) setError(err instanceof Error ? err.message : 'Could not load registry prospects.'); });
     return () => { current = false; };
-  }, [auth, state, noRegistrySite, newestFormations, matchedOnly, page, retry]);
+  }, [auth, state, noRegistrySite, newestFormations, matchedOnly, reviewOnly, page, retry]);
 
   function clearResults() {
     setResult(null);
@@ -70,6 +72,7 @@ export function RegistryProspects() {
               setState(event.target.value);
               setNewestFormations(false);
               setMatchedOnly(false);
+              setReviewOnly(false);
               setPage(1);
               clearResults();
             }}>
@@ -89,7 +92,7 @@ export function RegistryProspects() {
             }} />
             No website in mover registry
           </label>
-          {source && (result?.filingsImportedAt || (!result && (newestFormations || matchedOnly))) && <>
+          {source && (result?.filingsImportedAt || (!result && (newestFormations || matchedOnly || reviewOnly))) && <>
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={newestFormations} onChange={event => {
                 setNewestFormations(event.target.checked);
@@ -99,12 +102,20 @@ export function RegistryProspects() {
               Newest state formations first
             </label>
             <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={matchedOnly} onChange={event => {
+              <input type="checkbox" checked={matchedOnly || reviewOnly} disabled={reviewOnly} onChange={event => {
                 setMatchedOnly(event.target.checked);
                 setPage(1);
                 clearResults();
               }} />
               Only movers with matched formation dates
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={reviewOnly} onChange={event => {
+                setReviewOnly(event.target.checked);
+                setPage(1);
+                clearResults();
+              }} />
+              Only state filings after FMCSA registration
             </label>
           </>}
         </div>
@@ -125,6 +136,7 @@ export function RegistryProspects() {
               {result.matchedFormations} domestic formation dates matched by legal name on {result.filingsImportedAt.slice(0, 10)} using data from{' '}
               <a className="underline" href={source.url} target="_blank" rel="noopener noreferrer">{source.name}</a>
               {state === 'IA' && <> (<a className="underline" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>)</>}.
+              {result.filingsToReview > 0 && ` Check identity for ${result.filingsToReview} with a state filing after FMCSA registration.`}
               {result.formationLookupAvailable && ' The automatic search covers moving-related names. Check other names individually.'}
             </> : 'State filing data is unavailable. Showing newest FMCSA records first.'}
           </p>
@@ -164,6 +176,9 @@ export function RegistryProspects() {
                       <td className="min-w-36 p-2">
                         {filing.formed ? <>
                           <p className="whitespace-nowrap">{filing.formed}</p>
+                          {needsFilingReview(filing.formed, row.fmcsaAdded) && (
+                            <p className="text-xs font-medium text-amber-800 dark:text-amber-300">Check identity — state filing after FMCSA registration</p>
+                          )}
                           {filing.formationSource && <p className="text-xs text-muted-foreground">{filing.formationSource}</p>}
                         </> : lookup && !error ? <p role="status" className="text-xs text-muted-foreground">No confirmed formation date</p>
                           : result.formationLookupAvailable ? <>

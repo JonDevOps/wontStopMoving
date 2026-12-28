@@ -1,4 +1,4 @@
-import { filingDate, legalNameKey } from '../src/lib/state-filings.ts';
+import { filingDate, legalNameKey, TEXAS_FIELDS, texasCharter } from '../src/lib/state-filings.ts';
 
 // Keep the original field names, including Colorado's spelling of jurisdiction.
 // Select only public business fields. No contact details or mover names are sent
@@ -32,6 +32,11 @@ const sources = {
     portal: 'data.oregon.gov/resource/tckn-sxa6', minimum: 2500, group: true,
     fields: ['business_name', 'registry_number', 'registry_date', 'jurisdiction', 'entity_type'],
     eligible: r => r.jurisdiction === 'OR' && r.entity_type?.startsWith('DOMESTIC '),
+  },
+  TX: {
+    portal: 'data.texas.gov/resource/9cir-efmm', minimum: 15000,
+    fields: TEXAS_FIELDS,
+    eligible: texasCharter,
   },
   PA: {
     portal: 'data.pa.gov/resource/xvd7-5r2c', minimum: 9000, group: true,

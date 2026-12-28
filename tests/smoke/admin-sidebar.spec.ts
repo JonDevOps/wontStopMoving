@@ -452,12 +452,13 @@ test('admin combines website and automatic filing filters, then switches to indi
     const state = params.get('state');
     const alaska = state === 'AK';
     const filtered = params.get('filings') === 'matched' && params.get('sort') === 'formation' && params.get('site') === 'missing';
-    const name = filtered ? 'Filtered mover' : 'Fixture mover';
+    const review = params.get('filings') === 'review' && params.get('site') === 'missing' && params.get('sort') === 'formation';
+    const name = review ? 'Flagged mover' : filtered ? 'Filtered mover' : 'Fixture mover';
     return route.fulfill({ json: {
-      page: 1, pages: 1, total: 1, formationLookupAvailable: !alaska, matchedFormations: alaska ? 1 : 0,
+      page: 1, pages: 1, total: 1, filingsToReview: review ? 1 : 0, formationLookupAvailable: !alaska, matchedFormations: alaska ? 1 : 0,
       filingsImportedAt: alaska ? '2026-10-01T00:00:00Z' : null, stateRegistryUrl: 'https://example.com/',
       rows: [{ dot: '8899901', name, city: alaska ? 'Juneau' : 'Denver', fmcsaAdded: '2026-09-01',
-        formed: alaska ? '2025-10-21' : null, formationSource: alaska ? 'Alaska' : null, website: null, audit: null }],
+        formed: review ? '2026-09-02' : alaska ? '2025-10-21' : null, formationSource: alaska ? 'Alaska' : null, website: null, audit: null }],
     } });
   });
   await page.goto('/dashboard/admin/site-audit');
@@ -468,7 +469,14 @@ test('admin combines website and automatic filing filters, then switches to indi
   await page.getByLabel('Only movers with matched formation dates').check();
   await page.getByLabel('No website in mover registry').check();
   await expect(page.getByRole('row').filter({ hasText: 'Filtered mover' })).toContainText('2025-10-21');
+  const review = page.getByLabel('Only state filings after FMCSA registration');
+  await review.check();
+  await expect(page.getByRole('row').filter({ hasText: 'Flagged mover' })).toContainText('Check identity');
+  await expect(page.getByLabel('Only movers with matched formation dates')).toBeDisabled();
+  await review.uncheck();
+  await expect(page.getByRole('link', { name: 'Filtered mover' })).toBeVisible();
   await state.selectOption('CO');
+  await expect(review).toHaveCount(0);
   await expect(page.getByText(/State filing data is unavailable/)).toBeVisible();
   await expect(page.getByLabel('Only movers with matched formation dates')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Check state filing for Fixture mover' })).toBeVisible();

@@ -1,4 +1,4 @@
-import { filingDate, legalNameKey } from '../state-filings';
+import { FILING_SOURCES, filingDate, legalNameKey, TEXAS_FIELDS, texasCharter } from '../state-filings';
 import { sodaHeaders } from './soda-token';
 
 /**
@@ -125,11 +125,18 @@ const ADAPTERS: Record<string, (name: string) => Promise<SosRecord[]>> = {
       };
     }));
   },
-  TX: async name => (await soda<Record<string, string>>('data.texas.gov', '9cir-efmm', `upper(taxpayer_name) like '${esc(name)}%'`)).map(r => ({
-    state: 'TX', name: s(r.taxpayer_name), status: r.right_to_transact_business_code === 'A' ? 'Active (right to transact business)' : `Not active (${s(r.right_to_transact_business_code) || 'unknown'})`,
-    active: r.right_to_transact_business_code === 'A', entityType: s(r.taxpayer_organizational_type), formed: day(r.sos_charter_date),
-    agent: '', agentAddress: '', id: s(r.secretary_of_state_sos_or_coa_file_number) || s(r.taxpayer_number), source: 'Texas Comptroller: active franchise taxpayers (open data)', url: null,
-  })),
+  TX: async name => {
+    const rows = await soda<Record<string, string>>('data.texas.gov', '9cir-efmm',
+      `upper(taxpayer_name) like '${filingPrefix(name)}%'`, 12, TEXAS_FIELDS.join(','));
+    return rows.map(r => ({
+      state: 'TX', name: s(r.taxpayer_name), entityType: s(r.taxpayer_organizational_type),
+      status: r.right_to_transact_business_code === 'A' ? 'Active (right to transact business)' : 'Not active or unknown',
+      active: r.right_to_transact_business_code === 'A',
+      formed: rows.length < 12 && texasCharter(r) ? filingDate(day(r.sos_charter_date)) : '',
+      agent: '', agentAddress: '', id: s(r.secretary_of_state_sos_or_coa_file_number),
+      source: FILING_SOURCES.TX!.name, url: FILING_SOURCES.TX!.url,
+    }));
+  },
   PA: async name => (await soda<Record<string, string>>('data.pa.gov', 'xvd7-5r2c', `upper(business_name) like '${filingPrefix(name)}%'`, 12,
     'business_name,filing_number,typeofbusinessregistration,creationdate')).map(r => ({
     state: 'PA', name: s(r.business_name), status: '', active: null, entityType: s(r.typeofbusinessregistration),
@@ -214,8 +221,10 @@ export async function lookupSos(state: string, names: string[]): Promise<{ match
 export function matchedFormation(mover: { state: string; name: string; dba: string }, result?: { matches?: SosRecord[]; best?: SosRecord | null }) {
   const names = new Set([mover.name, mover.dba].map(nameKey).filter(Boolean));
   const candidates = [...(result?.matches || []), ...(result?.best ? [result.best] : [])];
+  // Older Texas cache entries used an unverified charter date, including foreign registrations.
   const exact = candidates.filter(record => record.state === mover.state &&
-    (mover.state === 'VA' ? legalNameKey(mover.name) === legalNameKey(record.name) : names.has(nameKey(record.name))));
+    (mover.state !== 'TX' || record.source === FILING_SOURCES.TX!.name) &&
+    (mover.state === 'VA' || mover.state === 'TX' ? legalNameKey(mover.name) === legalNameKey(record.name) : names.has(nameKey(record.name))));
   const filings = new Map(exact.map(record => [`${record.id}:${record.formed}`, record]));
   const [record] = filings.values();
   if (filings.size !== 1 || !/^\d{4}-\d{2}-\d{2}$/.test(record?.formed || '')) return { formed: null, formationSource: null };
