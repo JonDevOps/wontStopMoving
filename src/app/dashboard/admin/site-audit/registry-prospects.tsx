@@ -12,9 +12,16 @@ import type { RegistryProspect, RegistryProspectPage } from '@/app/api/admin/sit
 
 type FormationResult = Pick<RegistryProspect, 'formed' | 'formationSource'>;
 
+const recommendationLabels = {
+  both: 'Recent formation and no known website',
+  recent: 'Recent formation',
+  missing: 'No known website',
+};
+
 export function RegistryProspects() {
   const auth = useAuth();
   const [state, setState] = useState('');
+  const [recommended, setRecommended] = useState(false);
   const [noRegistrySite, setNoRegistrySite] = useState(false);
   const [newestFormations, setNewestFormations] = useState(false);
   const [matchedOnly, setMatchedOnly] = useState(false);
@@ -31,14 +38,15 @@ export function RegistryProspects() {
     if (!state) return;
     let current = true;
     const params = new URLSearchParams({ state, page: String(page), site: noRegistrySite ? 'missing' : 'all' });
-    if (reviewOnly) params.set('filings', 'review');
+    if (recommended) params.set('view', 'recommended');
+    else if (reviewOnly) params.set('filings', 'review');
     else if (matchedOnly) params.set('filings', 'matched');
-    if (newestFormations) params.set('sort', 'formation');
+    if (!recommended && newestFormations) params.set('sort', 'formation');
     void apiFetch<RegistryProspectPage>(auth, `/api/admin/site-audit/prospects?${params}`)
       .then(data => { if (current) setResult(data); })
       .catch(err => { if (current) setError(err instanceof Error ? err.message : 'Could not load registry prospects.'); });
     return () => { current = false; };
-  }, [auth, state, noRegistrySite, newestFormations, matchedOnly, reviewOnly, page, retry]);
+  }, [auth, state, recommended, noRegistrySite, newestFormations, matchedOnly, reviewOnly, page, retry]);
 
   function clearResults() {
     setResult(null);
@@ -62,7 +70,7 @@ export function RegistryProspects() {
     <Card className="print:hidden">
       <CardHeader>
         <CardTitle>Mover outreach prospects</CardTitle>
-        <p className="text-sm text-muted-foreground">Browse likely movers by state. FMCSA dates show when carriers joined the federal registry. State formation dates come from business filings matched by name.</p>
+        <p className="text-sm text-muted-foreground">FMCSA dates show when carriers joined the federal registry. Formation dates come from state filings matched by name. The registry suggests websites from business email domains.</p>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="flex flex-wrap items-center gap-4">
@@ -85,14 +93,25 @@ export function RegistryProspects() {
             </select>
           </label>
           <label className="flex items-center gap-2 text-sm">
+            View
+            <select className="rounded-md border bg-background px-3 py-2" value={recommended ? 'recommended' : 'all'} onChange={event => {
+              setRecommended(event.target.value === 'recommended');
+              setPage(1);
+              clearResults();
+            }}>
+              <option value="all">All prospects</option>
+              <option value="recommended">Recommended</option>
+            </select>
+          </label>
+          {(!recommended || (source && result?.filingsImportedAt)) && <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={noRegistrySite} onChange={event => {
               setNoRegistrySite(event.target.checked);
               setPage(1);
               clearResults();
             }} />
-            No website in mover registry
-          </label>
-          {source && (result?.filingsImportedAt || (!result && (newestFormations || matchedOnly || reviewOnly))) && <>
+            {recommended ? 'Only movers with no known website' : 'No website in mover registry'}
+          </label>}
+          {!recommended && source && (result?.filingsImportedAt || (!result && (newestFormations || matchedOnly || reviewOnly))) && <>
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={newestFormations} onChange={event => {
                 setNewestFormations(event.target.checked);
@@ -119,6 +138,16 @@ export function RegistryProspects() {
             </label>
           </>}
         </div>
+        {recommended && result && (
+          <p className="text-sm text-muted-foreground">
+            {result.filingsImportedAt && noRegistrySite
+              ? 'Showing movers with no known website. Businesses formed in the past 365 days come first.'
+              : result.filingsImportedAt
+              ? 'Businesses formed in the past 365 days come first, then other movers with no known website. We skip automatic matches flagged for identity review.'
+              : 'Showing movers with no known website, newest FMCSA registrations first.'}
+            {' '}We check saved website research and skip movers linked to past audits. Verify the business and website before outreach.
+          </p>
+        )}
         {error && (
           <div className="flex flex-wrap items-center gap-3">
             <p role="alert" className="text-sm text-destructive">{error}</p>
@@ -137,8 +166,8 @@ export function RegistryProspects() {
               <a className="underline" href={source.url} target="_blank" rel="noopener noreferrer">{source.name}</a>
               {state === 'IA' && <> (<a className="underline" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>)</>}.
               {result.filingsToReview > 0 && ` Check identity for ${result.filingsToReview} with a state filing after FMCSA registration.`}
-              {result.formationLookupAvailable && ' The automatic search covers moving-related names. Check other names individually.'}
-            </> : 'State filing data is unavailable. Showing newest FMCSA records first.'}
+              {!recommended && result.formationLookupAvailable && ' The automatic search covers moving-related names. Check other names individually.'}
+            </> : recommended ? 'State filing data is unavailable.' : 'State filing data is unavailable. Showing newest FMCSA records first.'}
           </p>
         )}
         {result && state === 'VA' && (
@@ -157,7 +186,7 @@ export function RegistryProspects() {
                     <th scope="col" className="p-2">FMCSA added</th>
                     <th scope="col" className="p-2">State formation</th>
                     <th scope="col" className="p-2">Website</th>
-                    <th scope="col" className="p-2">Saved audit</th>
+                    <th scope="col" className="p-2">{recommended ? 'Why recommended' : 'Saved audit'}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -190,7 +219,7 @@ export function RegistryProspects() {
                       </td>
                       <td className="p-2 break-all">{row.website || 'No known website'}</td>
                       <td className="p-2">
-                        {row.audit ? (
+                        {row.recommendation ? recommendationLabels[row.recommendation] : row.audit ? (
                           <>
                             <p>{row.audit.score}/100 · {row.audit.auditedAt.slice(0, 10)}</p>
                             {row.audit.outreachStatus && <p className="text-xs text-muted-foreground">Outreach: {row.audit.outreachStatus}</p>}
